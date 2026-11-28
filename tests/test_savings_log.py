@@ -136,18 +136,21 @@ class _Std:
         self.buffer = io.BytesIO(data)
 
 
-def _run_cap(monkeypatch, tmp_path, data):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, "stdin", _Std(data))
+def _run_cap(monkeypatch, cwd, data, tmp_path):
+    monkeypatch.chdir(cwd)
+    monkeypatch.setenv("GUARDIANS_OUTPUT_DIR", str(tmp_path / "out"))
+    monkeypatch.setattr(sys, "stdin", _Std(data + cap_output.EXIT_MARK + b"3\n"))
     out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
     monkeypatch.setattr(sys, "stdout", out)
-    cap_output.main()
+    with pytest.raises(SystemExit) as exc:
+        cap_output.main()
+    assert exc.value.code == 3  # the command's own exit code survives
     out.flush()
     return out.buffer.getvalue()
 
 
 def test_cap_output_small_output_logs_nothing(monkeypatch, tmp_path):
-    assert _run_cap(monkeypatch, tmp_path, b"hello\n") == b"hello\n"
+    assert _run_cap(monkeypatch, tmp_path, b"hello\n", tmp_path) == b"hello\n"
     assert read_log(tmp_path) == []
 
 
@@ -155,14 +158,13 @@ def test_cap_output_logs_compaction_in_nearest_project(monkeypatch, tmp_path):
     _log(tmp_path, {"action": "noop"})
     sub = tmp_path / "pkg"
     sub.mkdir()
-    out = _run_cap(monkeypatch, sub, b"y" * 400_000)
-    assert out.startswith(b"y" * 32_000)
+    out = _run_cap(monkeypatch, sub, b"line\n" * 80_000, tmp_path)
     compacted = read_log(tmp_path)[-1]
     assert compacted["action"] == "compacted"
     assert compacted["kind"] == "bash"
     assert compacted["raw_tokens"] == 100_000
-    assert compacted["kept_tokens"] == 8_000
-    assert compacted["estimated_tokens"] == 92_000
+    assert compacted["kept_tokens"] == len(out) // 4
+    assert compacted["estimated_tokens"] == (400_000 - len(out)) // 4
 
 
 def test_cap_output_logging_failure_keeps_output(monkeypatch, tmp_path):
@@ -170,9 +172,26 @@ def test_cap_output_logging_failure_keeps_output(monkeypatch, tmp_path):
         raise RuntimeError("disk full")
 
     monkeypatch.setattr("guardians_of_the_token.config.load_config", boom)
-    out = _run_cap(monkeypatch, tmp_path, b"y" * 50_000)
-    assert b"output capped at 8,000 tokens" in out
+    out = _run_cap(monkeypatch, tmp_path, b"y\n" * 50_000, tmp_path)
+    assert b"Guardians of the Token" in out
     assert read_log(tmp_path) == []
+
+
+@pytest.mark.parametrize("broken", ["add", "render"])
+def test_cap_output_broken_summary_falls_back_to_raw(monkeypatch, tmp_path, broken):
+    def boom(*args, **kwargs):
+        raise RuntimeError("summary bug")
+
+    monkeypatch.setattr(cap_output.Digest, broken, boom)
+    out = _run_cap(monkeypatch, tmp_path, b"z\n" * 50_000, tmp_path)
+    assert out.startswith(b"z\n" * 1_000)
+    assert b"output cut at 16,000 chars. Full output: " in out
+
+
+def test_cap_output_fallback_without_full_log():
+    out = cap_output._fallback(b"abc", None)
+    assert out.startswith(b"abc")
+    assert b"Full output" not in out
 
 
 # ---------- events / report ----------
