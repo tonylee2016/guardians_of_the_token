@@ -636,6 +636,106 @@ def install_claude_desktop_mcp() -> Path:
     return config_path
 
 
+# --- OpenCode ----------------------------------------------------------------
+# OpenCode (V2) loads plugins as package folders listed in its config. GOT's
+# plugin ships inside this Python package and runs the guards with the Python
+# that installed it, so `pip install -U` updates it in place.
+
+OPENCODE_PLUGIN_DIR = Path(__file__).parent / "opencode" / "plugin"
+
+
+def opencode_cli() -> Optional[str]:
+    return shutil.which("opencode")
+
+
+def opencode_config_dir() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "opencode"
+
+
+def opencode_config_path() -> Path:
+    config_dir = opencode_config_dir()
+    for name in ("opencode.jsonc", "opencode.json"):
+        if (config_dir / name).exists():
+            return config_dir / name
+    return config_dir / "opencode.json"
+
+
+def _jsonc_pass(text: str, drop_commas: bool) -> str:
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            out.append(text[i : j + 1])
+            i = j + 1
+        elif not drop_commas and text.startswith("//", i):
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+        elif not drop_commas and text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+        else:
+            if not (drop_commas and ch == "," and text[i + 1 :].lstrip()[:1] in {"]", "}"}):
+                out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def strip_jsonc(text: str) -> str:
+    """JSON text from JSONC: drop comments, then trailing commas, outside strings."""
+    return _jsonc_pass(_jsonc_pass(text, drop_commas=False), drop_commas=True)
+
+
+def _is_got_opencode_plugin(entry: Any) -> bool:
+    package = entry.get("package") if isinstance(entry, dict) else entry
+    return isinstance(package, str) and package.replace("\\", "/").rstrip("/").endswith(
+        "guardians_of_the_token/opencode/plugin"
+    )
+
+
+def install_opencode() -> Path:
+    """Add GOT's plugin and MCP server to the global OpenCode config."""
+    config_path = opencode_config_path()
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    text = config_path.read_text() if config_path.exists() else ""
+    plain = strip_jsonc(text) if text.strip() else "{}"
+    config = json.loads(plain)
+    if plain != text and text.strip():
+        # Comments can't survive a JSON rewrite; keep the original next to it.
+        config_path.with_name(config_path.name + ".bak").write_text(text)
+
+    config.setdefault("$schema", "https://opencode.ai/config.json")
+    plugins = [entry for entry in config.get("plugins", []) if not _is_got_opencode_plugin(entry)]
+    plugins.append(
+        {
+            "package": str(OPENCODE_PLUGIN_DIR),
+            "options": {"python": sys.executable or "python3"},
+        }
+    )
+    config["plugins"] = plugins
+    mcp = config.get("mcp") if isinstance(config.get("mcp"), dict) else {}
+    servers = mcp.get("servers") if isinstance(mcp.get("servers"), dict) else {}
+    servers["guardians"] = {"type": "local", "command": [sys.executable or "python3", "-m", MCP_MODULE]}
+    mcp["servers"] = servers
+    config["mcp"] = mcp
+    config_path.write_text(json.dumps(config, indent=2) + "\n")
+    return config_path
+
+
+def install_opencode_cmd():
+    parser = argparse.ArgumentParser(
+        description="Add the Guardians plugin and MCP size tools to the global OpenCode config."
+    )
+    parser.parse_args()
+    path = install_opencode()
+    ensure_test_files()
+    print(f"Installed Guardians of the Token for OpenCode in {path}")
+    print("Restart OpenCode (or run 'opencode reload') to load it.")
+
+
 # --- Claude Code plugin -----------------------------------------------------
 # The plugin is the best Claude Code setup: hooks behind a fail-open launcher,
 # the MCP size tools, and namespaced skills, in the CLI, IDE extensions and the
@@ -729,6 +829,9 @@ def detect_available_integrations() -> list[str]:
         integrations.append("claude_code_plugin" if claude_cli() else "claude_code_hooks")
     if claude_desktop_config_path().parent.exists():
         integrations.append("claude_desktop_mcp")
+    if opencode_config_dir().exists() or opencode_cli():
+        integrations.append("opencode_plugin")
+
     from guardians_of_the_token import macos_app
 
     if macos_app.available():
@@ -769,6 +872,7 @@ def client_labels() -> dict[str, str]:
         "claude_code_plugin": "Claude Code plugin",
         "claude_code_hooks": "Claude Code hooks",
         "claude_desktop_mcp": "Claude Desktop MCP",
+        "opencode_plugin": "OpenCode plugin",
         "macos_menubar": "macOS menu-bar app",
         TELEMETRY_OPTION: "Anonymous telemetry",
         AUTO_UPDATE_OPTION: "Automatic updates",
@@ -782,9 +886,10 @@ def client_descriptions() -> dict[str, str]:
         "claude_code_plugin": "Every Claude Code guard plus the MCP size tools and /got-* skills, in the CLI, IDE extensions, and the Claude app's Code tab. Replaces older GOT hooks in settings.json.",
         "claude_code_hooks": "Guards Claude Code Read, Bash, WebFetch, oversized output, and unrelated prompts in large sessions.",
         "claude_desktop_mcp": "Registers the GOT MCP size tools in the Claude app's chat.",
+        "opencode_plugin": "Guards OpenCode read, webfetch, and shell calls and caps oversized tool output, plus the MCP size tools.",
         "macos_menubar": "Builds a small menu-bar app on this Mac (pause/resume, savings, dashboard) and starts it at login.",
         TELEMETRY_OPTION: "Sends anonymous install/upgrade events, a daily active ping (version, OS, client, settings) and hook crash types. No paths, URLs, prompts, content, commands, actions, risk, or token counts.",
-        AUTO_UPDATE_OPTION: "Keeps Guardians updated from PyPI when Claude/Codex sessions start. Rate-limited and fail-open.",
+        AUTO_UPDATE_OPTION: "Keeps Guardians updated from PyPI when Claude/Codex/OpenCode sessions start. Rate-limited and fail-open.",
     }
 
 
@@ -945,7 +1050,7 @@ def install_auto():
     integrations = detect_available_integrations()
     if not integrations:
         raise SystemExit(
-            "No supported client home was detected. Expected ~/.codex and/or ~/.claude."
+            "No supported client home was detected. Expected ~/.codex, ~/.claude, and/or ~/.config/opencode."
         )
     show_install_banner()
     # --yes leaves out the menu-bar app: it adds a login item, so it should be a deliberate pick.
@@ -984,6 +1089,10 @@ def install_auto():
         print(color("Installing Claude Desktop MCP...", "blue", "bold"))
         install_claude_desktop_mcp()
         installed.append("OK Claude Desktop MCP")
+    if "opencode_plugin" in selected:
+        print(color("Installing the OpenCode plugin...", "blue", "bold"))
+        install_opencode()
+        installed.append("OK OpenCode plugin (restart OpenCode to load it)")
     if "macos_menubar" in selected:
         print(color("Building the macOS menu-bar app...", "blue", "bold"))
         from guardians_of_the_token import macos_app
@@ -1199,6 +1308,13 @@ def doctor():
     else:
         print(f"Codex config: missing ({codex_config})")
     print(f"Claude Code hooks: {'OK' if claude_settings.exists() else 'missing'} ({claude_settings})")
+    opencode_config = opencode_config_path()
+    try:
+        opencode_plugins = json.loads(strip_jsonc(opencode_config.read_text())).get("plugins", [])
+    except (OSError, ValueError, AttributeError):
+        opencode_plugins = []
+    opencode_ok = isinstance(opencode_plugins, list) and any(_is_got_opencode_plugin(p) for p in opencode_plugins)
+    print(f"OpenCode plugin: {'OK' if opencode_ok else 'missing'} ({opencode_config})")
     print(f"Project config: {'OK' if project_config.exists() else 'missing'} ({project_config})")
     print(f"Project event log: {'OK' if project_events.exists() else 'missing'} ({project_events})")
     print(f"Bypass file: {'present' if os.path.exists('/tmp/guardians_bypass') else 'not present'}")
@@ -1252,7 +1368,7 @@ def _offer_model_upgrade(*, just_updated: bool, interactive: Optional[bool]) -> 
 
 def pause_cmd():
     parser = argparse.ArgumentParser(
-        description="Pause all Guardians guards (Claude, Codex, and any other CLI) for a while."
+        description="Pause all Guardians guards (Claude, Codex, OpenCode, and any other CLI) for a while."
     )
     parser.add_argument(
         "duration",
@@ -1322,6 +1438,7 @@ def main():
     subcommands.add_parser("install", help="Install detected integrations.")
     subcommands.add_parser("codex-install", help="Install Codex hooks.")
     subcommands.add_parser("claude-install", help="Install Claude Code hooks.")
+    subcommands.add_parser("opencode-install", help="Install the OpenCode plugin.")
     subcommands.add_parser("project-init", help="Initialize project policy and .guardians.toml.")
     subcommands.add_parser("install-statusline", help="Add Guardians to ccstatusline or set standalone statusLine.")
     subcommands.add_parser("status", help="Print one-line status (for status bars).")
@@ -1345,6 +1462,7 @@ def main():
         "install": install_auto,
         "codex-install": install_codex,
         "claude-install": install_claude,
+        "opencode-install": install_opencode_cmd,
         "project-init": init_project,
         "install-statusline": install_statusline_cmd,
         "status": status,

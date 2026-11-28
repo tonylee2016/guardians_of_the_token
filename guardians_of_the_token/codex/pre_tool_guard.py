@@ -197,7 +197,7 @@ def resolve_candidate_urls(parts: list) -> list:
     ]
 
 
-def guard_url(url: str, used_tokens: int, context_window: int, warn_tokens: int, model_label: str, config: dict, cwd: str):
+def guard_url(url: str, used_tokens: int, context_window: int, warn_tokens: int, model_label: str, config: dict, cwd: str, client: str = "codex", on_block=None, blocked_item: str = "command"):
     try:
         head = url_head_metadata(url)
     except Exception:
@@ -227,14 +227,14 @@ def guard_url(url: str, used_tokens: int, context_window: int, warn_tokens: int,
         used_tokens=used_tokens,
         kind="url",
         action="fetch",
-        blocked_item="command",
+        blocked_item=blocked_item,
         size_kb=None if critical else size_kb,
         estimated_cost=cost,
         critical=critical,
     )
     log_event(
         {
-            "client": "codex",
+            "client": client,
             "kind": "url",
             "target": url,
             "action": "blocked",
@@ -246,7 +246,7 @@ def guard_url(url: str, used_tokens: int, context_window: int, warn_tokens: int,
         base_dir=cwd,
     )
     feedback = agent_feedback("url")
-    deny(reason, feedback)
+    (on_block or deny)(reason, feedback)
 
 
 def context_from_payload(payload: dict) -> tuple:
@@ -290,7 +290,7 @@ def guard_file_privacy(path: str, config: dict, cwd: str):
     )
 
 
-def guard_file(path: str, used_tokens: int, context_window: int, warn_tokens: int, model_label: str, config: dict, cwd: str):
+def guard_file(path: str, used_tokens: int, context_window: int, warn_tokens: int, model_label: str, config: dict, cwd: str, client: str = "codex", on_block=None, blocked_item: str = "command"):
     decision = policy_decision(path, load_config(path))
     if decision in {"whitelisted", "ignored"}:
         return
@@ -315,13 +315,13 @@ def guard_file(path: str, used_tokens: int, context_window: int, warn_tokens: in
         used_tokens=used_tokens,
         kind="file",
         action="read",
-        blocked_item="command",
+        blocked_item=blocked_item,
         estimated_cost=cost,
         critical=critical,
     )
     log_event(
         {
-            "client": "codex",
+            "client": client,
             "kind": "file",
             "target": path,
             "action": "blocked",
@@ -333,7 +333,7 @@ def guard_file(path: str, used_tokens: int, context_window: int, warn_tokens: in
         base_dir=cwd,
     )
     feedback = agent_feedback("file")
-    deny(reason, feedback)
+    (on_block or deny)(reason, feedback)
 
 
 def main():

@@ -69,3 +69,9 @@ def _no_macos_menubar(monkeypatch):
 def _no_model_upgrade_notice(monkeypatch):
     """Session-start output must not depend on which models this machine has downloaded."""
     monkeypatch.setattr("guardians_of_the_token.model_upgrade.startup_notice", lambda now=None: "")
+
+
+@pytest.fixture(autouse=True)
+def _no_opencode_cli(monkeypatch):
+    """Installer detection must not depend on whether this machine has the opencode CLI."""
+    monkeypatch.setattr("guardians_of_the_token.cli.opencode_cli", lambda: None)

@@ -7,6 +7,11 @@ Everything below is local unless it names a host.
   prompt, on session start, and before compaction. They read the session
   transcript and file sizes on your machine, and write events to
   `.got/events.jsonl` and snapshots to `.got/project_state.*` in your project.
+- **OpenCode plugin**: a TypeScript plugin shipped inside the Python package.
+  OpenCode loads it from there, and it runs
+  `python -m guardians_of_the_token.opencode.guard` before and after each tool
+  call, with the tool's name, input, and output on stdin. Nothing leaves your
+  machine except the `HEAD` request below.
 - **WebFetch guard**: sends a `HEAD` request to the URL Claude was about to
   fetch, to read its size. No other data is sent.
 - **`guardians-install`**: to set up the Claude Code plugin, runs

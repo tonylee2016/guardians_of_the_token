@@ -12,7 +12,7 @@
 ![GOT hero image](https://raw.githubusercontent.com/tonylee2016/guardians_of_the_token/main/assets/got-hero-cartoon.jpg)
 
 **Guardians of the Token** keeps agentic coding sessions from wasting context
-and leaking secrets. It runs locally in Claude Code and Codex, and steps in
+and leaking secrets. It runs locally in Claude Code, Codex and OpenCode, and steps in
 before one move costs you: reading a huge file, fetching a big page, dumping
 noisy command output, drifting off-topic in a long session, or sending an API
 key to the model.
@@ -26,9 +26,9 @@ pipx install guardians-of-the-token   # or: pip install guardians-of-the-token
 guardians-install
 ```
 
-`guardians-install` finds Claude Code, the Codex CLI and app, and the Claude
-app, and sets each one up. Running it again is safe. Restart Claude Code
-afterwards.
+`guardians-install` finds Claude Code, the Codex CLI and app, the Claude
+app, and OpenCode, and sets each one up. Running it again is safe. Restart
+Claude Code (and OpenCode) afterwards.
 
 Only use Claude Code? Install the plugin from inside it instead:
 
@@ -53,7 +53,8 @@ Yes loads it in full. No lets Claude suggest a smaller read.
 
 Long command output is summarized with failures first; the full output is
 saved to a file Claude can search. In Codex, shell commands that would dump a
-big file or URL are denied with smaller options.
+big file or URL are denied with smaller options. OpenCode gets the same
+checks on `read`, `webfetch` and shell commands.
 
 **Prompt guard.** Past 30% of the window, a prompt that looks unrelated to the
 session is held before Claude reads it. Start fresh with `/clear`, or resend it
@@ -73,6 +74,7 @@ placeholders before Claude sees them. A prompt that contains one is blocked.
 | --- | --- |
 | Claude Code | `Read`, `Bash`, `WebFetch`, oversized output, off-topic prompts, resume before compaction, and secrets in prompts, files, and command output |
 | Codex CLI | `Bash` commands that dump large files, URLs, or files with secrets; oversized output |
+| OpenCode | `read`, `webfetch`, shell file and URL dumps; oversized tool output |
 | Codex app, Claude app chat | MCP size tools: size a file or URL, then read the head, tail, a search, or a summary |
 
 More on each guard and how to tune it: [docs/guards.md](https://github.com/tonylee2016/guardians_of_the_token/blob/main/docs/guards.md).

@@ -14,13 +14,16 @@ can. Pick from the checkbox list, or add `--yes` to take everything detected
 | Codex CLI | Hooks in `~/.codex/hooks.json` |
 | Codex app | MCP size tools in `~/.codex/config.toml` |
 | Claude app chat (Claude Desktop) | MCP size tools in `claude_desktop_config.json` |
+| OpenCode (V2) | The GOT plugin and MCP size tools in `~/.config/opencode/opencode.jsonc` (or `opencode.json`). A config with comments is backed up to `.bak` first, since the rewrite drops them. |
 | macOS (optional) | A menu-bar app built on your Mac, started at login. `--yes` skips it. See [macOS menu-bar app](#macos-menu-bar-app). |
 
 Every hook and MCP entry runs GOT with the full path of the Python it was
 installed into, so pipx and virtualenv installs work. Running `guardians-install`
 again is safe: it refreshes GOT's own entries, leaves yours alone, and when it
 switches Claude Code to the plugin it removes GOT's older `settings.json` hooks
-and `/got-*` skill copies so nothing runs twice. Restart Claude Code afterwards.
+and `/got-*` skill copies so nothing runs twice. Restart Claude Code afterwards,
+and OpenCode (or run `opencode reload`). To set up only OpenCode, run
+`guardians opencode-install`.
 
 ## Install the Claude Code plugin by hand
 

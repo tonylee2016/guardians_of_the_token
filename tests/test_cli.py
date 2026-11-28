@@ -405,7 +405,7 @@ def test_install_auto_fails_when_no_client_home_detected(tmp_path, monkeypatch):
         install_auto()
     except SystemExit as exc:
         assert str(exc) == (
-            "No supported client home was detected. Expected ~/.codex and/or ~/.claude."
+            "No supported client home was detected. Expected ~/.codex, ~/.claude, and/or ~/.config/opencode."
         )
     else:
         raise AssertionError("install_auto should exit when no client home is detected")
