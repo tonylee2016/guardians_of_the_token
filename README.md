@@ -236,7 +236,10 @@ ignore = ["node_modules/**", ".git/**"]
 
 ## Reports
 
-GOT logs every block, trim, and snapshot locally to `.got/events.jsonl`.
+GOT logs every block, trim, and snapshot locally to `.got/events.jsonl`,
+plus your answer to each Yes/No prompt (a large read you approved is logged
+as `loaded`; one you declined counts as tokens saved) and how much Bash output
+each cap kept out of context.
 
 ```bash
 guardians-report      # text summary of tokens and dollars saved

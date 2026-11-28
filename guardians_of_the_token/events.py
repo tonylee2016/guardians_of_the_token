@@ -28,6 +28,15 @@ def event_base_dir(config: Optional[dict[str, Any]] = None, fallback: Optional[s
     return Path.cwd().resolve()
 
 
+def find_project_dir(start: str | Path) -> Optional[Path]:
+    """Nearest folder at or above ``start`` that already has a .got/events.jsonl."""
+    start = Path(start).expanduser().resolve()
+    for directory in (start, *start.parents):
+        if (directory / ".got" / "events.jsonl").exists():
+            return directory
+    return None
+
+
 def log_event(event: dict[str, Any], *, config: Optional[dict[str, Any]] = None, base_dir: Optional[str | Path] = None) -> None:
     try:
         target_dir = event_base_dir(config, base_dir)
