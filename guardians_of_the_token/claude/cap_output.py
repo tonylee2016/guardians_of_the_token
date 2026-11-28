@@ -179,6 +179,42 @@ class Digest:
         return text
 
 
+def log_compaction(total: int, kept: int, cwd: str) -> None:
+    """Record the tokens a summary kept out of context. Never raises."""
+    try:
+        from guardians_of_the_token.config import estimate_cost, load_config
+        from guardians_of_the_token.events import find_project_dir, log_event
+
+        base_dir = find_project_dir(cwd) or cwd
+        config = load_config(str(base_dir))
+        saved = max(0, total - kept) // 4
+        log_event(
+            {
+                "client": "claude",
+                "kind": "bash",
+                "target": "Bash output",
+                "action": "compacted",
+                "estimated_tokens": saved,
+                "estimated_cost": estimate_cost(saved, config, ""),
+                "raw_tokens": total // 4,
+                "kept_tokens": kept // 4,
+                "risk": "warning",
+            },
+            config=config,
+            base_dir=base_dir,
+        )
+    except Exception:
+        return
+
+
+def _fallback(passthrough: bytes, full_path) -> bytes:
+    """What to print if the summary itself breaks: the start of the raw output."""
+    where = f" Full output: {full_path}" if full_path else ""
+    return bytes(passthrough[:PASS_THROUGH_CAP]) + (
+        f"\n\n[Guardians of the Token: output cut at {PASS_THROUGH_CAP:,} chars.{where}]\n"
+    ).encode("utf-8")
+
+
 def main() -> None:
     stdin = sys.stdin.buffer
     out = sys.stdout.buffer
@@ -207,7 +243,11 @@ def main() -> None:
                 full, full_path = None, None
         if len(passthrough) <= PASS_THROUGH_CAP:
             passthrough += raw
-        digest.add(raw)
+        if digest is not None:
+            try:
+                digest.add(raw)
+            except Exception:
+                digest = None  # keep draining; fall back to raw output below
     if full is not None:
         full.close()
 
@@ -219,7 +259,15 @@ def main() -> None:
             except OSError:
                 pass
     else:
-        out.write(digest.render(total, exit_code, full_path).encode("utf-8"))
+        try:
+            if digest is None:
+                raise ValueError("summary unavailable")
+            summary = digest.render(total, exit_code, full_path).encode("utf-8")
+        except Exception:
+            summary = _fallback(passthrough, full_path)
+        out.write(summary)
+        out.flush()
+        log_compaction(total, len(summary), os.getcwd())
     out.flush()
     sys.exit(exit_code or 0)
 

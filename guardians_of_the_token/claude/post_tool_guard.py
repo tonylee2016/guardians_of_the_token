@@ -3,13 +3,18 @@
 PostToolUse hook — Guardians of the Token.
 Reads tool result from stdin, warns if output exceeds the soft cap.
 Exit 0: pass through. Exit 2: block and show warning to Claude.
+
+Read: never flagged here. If PreToolUse asked about this call (same
+tool_use_id), the user chose Yes, so it logs a "loaded" event.
 """
+
+from __future__ import annotations
 
 import json
 import sys
 
 from guardians_of_the_token.config import estimate_cost, load_config
-from guardians_of_the_token.events import log_event
+from guardians_of_the_token.events import events_path, event_base_dir, log_event
 from guardians_of_the_token.messages import format_output_block
 from guardians_of_the_token.pause import is_paused
 from guardians_of_the_token.test_support import get_test_output_tokens
@@ -38,6 +43,47 @@ def extract_text(response: object) -> str:
     return str(response)
 
 
+ASK_LOOKBACK_BYTES = 64_000  # an ask is logged moments before its PostToolUse
+
+
+def find_ask(tool_use_id: str, base_dir) -> dict | None:
+    """The "asked" event PreToolUse logged for this call, if any."""
+    if not tool_use_id:
+        return None
+    try:
+        path = events_path(base_dir)
+        with path.open("rb") as f:
+            f.seek(max(0, path.stat().st_size - ASK_LOOKBACK_BYTES))
+            tail = f.read().decode("utf-8", errors="ignore")
+    except OSError:
+        return None
+    for line in reversed(tail.splitlines()):
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("action") == "asked" and event.get("tool_use_id") == tool_use_id:
+            return event
+    return None
+
+
+def record_loaded(payload: dict) -> None:
+    config = load_config(payload.get("cwd"))
+    base_dir = event_base_dir(config, payload.get("cwd"))
+    ask = find_ask(str(payload.get("tool_use_id") or ""), base_dir)
+    if ask is None:
+        return
+    log_event(
+        {
+            key: ask.get(key)
+            for key in ("client", "kind", "target", "estimated_tokens", "estimated_cost", "tool_use_id")
+        }
+        | {"action": "loaded"},
+        config=config,
+        base_dir=base_dir,
+    )
+
+
 def main():
     if is_paused():
         sys.exit(0)
@@ -49,6 +95,13 @@ def main():
 
     tool_name = payload.get("tool_name", "")
     if tool_name in SKIP_TOOLS:
+        sys.exit(0)
+
+    if tool_name == "Read":
+        try:
+            record_loaded(payload)
+        except Exception:
+            pass
         sys.exit(0)
 
     response = payload.get("tool_response", {})

@@ -149,7 +149,12 @@ def modify(tool_input: dict):
 
 
 def guard_read(
-    tool_input: dict, transcript_path: str, config: dict, cwd: str = "", permission_mode: str = ""
+    tool_input: dict,
+    transcript_path: str,
+    config: dict,
+    cwd: str = "",
+    permission_mode: str = "",
+    tool_use_id: str = "",
 ):
     file_path = tool_input.get("file_path", "")
     try:
@@ -193,6 +198,8 @@ def guard_read(
                 "estimated_tokens": file_tokens,
                 "estimated_cost": cost,
                 "risk": estimate["risk"],
+                # PostToolUse matches on this id to record that the user chose Yes.
+                "tool_use_id": tool_use_id,
             },
             config=config,
             base_dir=cwd,
@@ -366,6 +373,15 @@ def main():
     except Exception:
         sys.exit(0)
 
+    try:
+        dispatch(payload)
+    except Exception:
+        # Fail open: a bug in GOT must never block or clutter the user's tool call.
+        pass
+    sys.exit(0)
+
+
+def dispatch(payload: dict):
     tool_name = payload.get("tool_name", "")
     tool_input = payload.get("tool_input", {})
     transcript_path = payload.get("transcript_path", "")
@@ -374,13 +390,18 @@ def main():
     permission_mode = payload.get("permission_mode", "")
 
     if tool_name == "Read":
-        guard_read(tool_input, transcript_path, config, cwd=cwd, permission_mode=permission_mode)
+        guard_read(
+            tool_input,
+            transcript_path,
+            config,
+            cwd=cwd,
+            permission_mode=permission_mode,
+            tool_use_id=payload.get("tool_use_id", ""),
+        )
     elif tool_name == "Bash":
         guard_bash(tool_input)
     elif tool_name == "WebFetch":
         guard_webfetch(tool_input, transcript_path, config, permission_mode=permission_mode)
-
-    sys.exit(0)
 
 
 if __name__ == "__main__":

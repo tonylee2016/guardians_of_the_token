@@ -6,14 +6,8 @@ import os
 import sys
 from pathlib import Path
 
+from guardians_of_the_token.events import find_project_dir
 from guardians_of_the_token.report import report_data
-
-
-def _find_got_dir(start: Path) -> Path | None:
-    for directory in (start, *start.parents):
-        if (directory / ".got" / "events.jsonl").exists():
-            return directory
-    return None
 
 
 def _cwd_from_stdin() -> str | None:
@@ -31,7 +25,7 @@ def status_line(project: str | Path | None = None) -> str:
     if project is not None:
         base_dir = Path(project).expanduser().resolve()
     else:
-        found = _find_got_dir(Path(os.getcwd()).resolve())
+        found = find_project_dir(os.getcwd())
         base_dir = found if found is not None else Path(os.getcwd()).resolve()
 
     data = report_data(base_dir)

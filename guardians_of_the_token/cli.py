@@ -78,7 +78,7 @@ CLAUDE_HOOKS_JSON = {
         ],
         "PostToolUse": [
             {
-                "matcher": "WebFetch|WebSearch",
+                "matcher": "Read|WebFetch|WebSearch",
                 "hooks": [
                     {
                         "type": "command",
