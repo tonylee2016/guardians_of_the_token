@@ -215,7 +215,7 @@ def test_update_already_current(user_config, monkeypatch):
 
 def test_update_pip_raises(user_config, monkeypatch):
     user_config.write_text(json.dumps({"auto_update_enabled": True}))
-    monkeypatch.setattr(update, "latest_pypi_version", lambda: "1.5.0")
+    monkeypatch.setattr(update, "latest_pypi_version", lambda: "1.99.0")
 
     def boom():
         raise subprocess.TimeoutExpired("pip", 20)
@@ -226,7 +226,7 @@ def test_update_pip_raises(user_config, monkeypatch):
 
 def test_update_pip_fails(user_config, monkeypatch):
     user_config.write_text(json.dumps({"auto_update_enabled": True}))
-    monkeypatch.setattr(update, "latest_pypi_version", lambda: "1.5.0")
+    monkeypatch.setattr(update, "latest_pypi_version", lambda: "1.99.0")
     monkeypatch.setattr(
         update, "run_pip_upgrade", lambda: subprocess.CompletedProcess([], 1, stdout="", stderr="line1\nERROR: no space")
     )
