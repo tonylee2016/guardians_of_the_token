@@ -102,8 +102,8 @@ names them `/got-unblock`, `/got-resume`, and `/got-pause`):
 
 | Client | What GOT guards |
 | --- | --- |
-| Claude Code | `Read`, `Bash`, `WebFetch`, oversized output, off-topic prompts, and cold-start continuity |
-| Codex CLI | risky `Bash` file dumps, URL fetches, oversized output |
+| Claude Code | `Read`, `Bash`, `WebFetch`, oversized output, off-topic prompts, cold-start continuity, and secrets in prompts, files, and command output |
+| Codex CLI | risky `Bash` file dumps (including files with secrets), URL fetches, oversized output |
 | Codex app, Claude app chat | MCP size tools: size a file or URL, then read the head, tail, a search, or a summary |
 
 ### 1. Context guard
@@ -177,6 +177,42 @@ if you want to resume. To load it:
 Claude reads the snapshot and picks up where you left off. Nothing is injected
 unless you ask.
 
+### 4. Privacy guard
+
+GOT checks what is about to go to the remote model for secrets and personal
+data, on your machine, before it is sent:
+
+| Where | Default | Other options |
+| --- | --- | --- |
+| Your prompt (Claude Code) | block; resend with `GOT_UNBLOCK` to send as is | `log`, `off` |
+| `Read` of a file (Claude Code) | Yes/No prompt listing what it found | `block`, `redact` (Claude reads a redacted copy), `log`, `off` |
+| `Bash` output (Claude Code) | values replaced with `[GOT_REDACTED:<kind>#n]` | `log`, `off` |
+| Shell file dumps (Codex CLI) | denied | `log`, `off` |
+
+It finds cloud and API keys (AWS, GitHub, Slack, Stripe, OpenAI, Anthropic,
+Google), private keys, JWTs, bearer tokens, passwords in URLs, high-entropy
+values assigned to `*_SECRET`/`*_TOKEN`/`*_PASSWORD`/`*_API_KEY`-style names,
+card numbers (Luhn-checked), and US SSNs. References such as `${API_KEY}`,
+`os.environ["PW"]`, and documented example keys are ignored. Emails and phone
+numbers are opt-in (add `"email"`, `"phone"` to `kinds`), since they fill
+normal git and package output.
+
+For names and places, turn on the optional local NER model (~110 MB,
+`Xenova/bert-base-NER`, run with onnxruntime like the prompt guard). Without it,
+GOT uses the rules alone.
+
+Hooks cannot rewrite a prompt, only block it, so prompts are blocked rather
+than redacted. Events record only the kind and count of what was found, never
+the value.
+
+Check a file or folder yourself (exits 1 if it finds anything, so it also works
+as a pre-commit check):
+
+```bash
+guardians privacy scan .env src/
+guardians privacy scan --ner notes.md   # also look for names and places
+```
+
 ## Pause the guards
 
 About to do something the guards would flag — read a big file, paste a large
@@ -217,6 +253,15 @@ User config lives at `~/.guardians.json`; per-project overrides go in
     "enabled": true,
     "save_context_pct": 0.70,
     "max_age_hours": 168
+  },
+  "privacy_guard": {
+    "enabled": true,
+    "prompt_action": "block",
+    "read_action": "ask",
+    "bash_action": "redact",
+    "ner_enabled": false,
+    "allow_patterns": ["^sk_test_"],
+    "ignore_paths": ["tests/fixtures/**"]
   }
 }
 ```
@@ -279,6 +324,12 @@ Everything below is local unless it names a host.
 - **Plugin install** (plugin only): on first run, downloads
   `guardians-of-the-token` and its dependencies from PyPI (`pypi.org`) into
   `~/.guardians/plugin-venv`.
+- **Privacy guard**: scans prompts, files, and command output with local rules
+  and, if you turn it on, a local NER model. It sends nothing. The NER model
+  (`Xenova/bert-base-NER`, ~110 MB) is downloaded from Hugging Face only when
+  you run `guardians privacy scan --ner` or
+  `python -m guardians_of_the_token.ner`. Redacted copies of files go to
+  `~/.guardians/redacted/` (mode 0600).
 - **Prompt-guard model**: downloads a ~22 MB embedding model
   (`Xenova/all-MiniLM-L6-v2`) from Hugging Face (`huggingface.co`) once, during
   install, and runs it locally.
