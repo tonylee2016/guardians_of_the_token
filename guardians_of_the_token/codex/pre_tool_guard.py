@@ -261,6 +261,35 @@ def context_from_payload(payload: dict) -> tuple:
     return used_tokens, context_window, warn_tokens, model_label, config
 
 
+def guard_file_privacy(path: str, config: dict, cwd: str):
+    """Deny a command that would print a file with secrets. Codex hooks cannot ask or rewrite."""
+    from guardians_of_the_token.claude.privacy_guard import evaluate_read, read_ask_reason
+
+    file_config = load_config(path)
+    decision = evaluate_read(path, file_config)
+    if decision is None or decision["action"] == "log":
+        if decision is not None:
+            log_event(
+                {"client": "codex", "kind": "privacy", "target": path, "action": "logged",
+                 "findings": decision["counts"], "risk": "privacy"},
+                config=config,
+                base_dir=cwd,
+            )
+        return
+    log_event(
+        {"client": "codex", "kind": "privacy", "target": path, "action": "blocked",
+         "findings": decision["counts"], "risk": "privacy"},
+        config=config,
+        base_dir=cwd,
+    )
+    reason, _ = read_ask_reason(path, decision)
+    deny(
+        f"{reason}\nTo read it anyway: touch {BYPASS_FILE} and retry.",
+        "Guardians blocked this command because the file looks like it contains secrets. "
+        "Work without the values, or ask the user for what you need.",
+    )
+
+
 def guard_file(path: str, used_tokens: int, context_window: int, warn_tokens: int, model_label: str, config: dict, cwd: str):
     decision = policy_decision(path, load_config(path))
     if decision in {"whitelisted", "ignored"}:
@@ -338,6 +367,7 @@ def main():
         guard_url(url, used_tokens, context_window, warn_tokens, model_label, config, cwd)
 
     for path in resolve_candidate_files(parts, cwd):
+        guard_file_privacy(path, config, cwd)
         guard_file(path, used_tokens, context_window, warn_tokens, model_label, config, cwd)
 
 

@@ -1036,6 +1036,83 @@ def preflight():
         print(result["warning"])
 
 
+def _privacy_targets(paths: list[str]):
+    """Yield (label, path) for files under the given paths; "-" means stdin."""
+    for raw in paths:
+        if raw == "-":
+            yield "<stdin>", None
+            continue
+        root = Path(raw)
+        if root.is_dir():
+            for path in sorted(root.rglob("*")):
+                if path.is_file() and not any(p.startswith(".") for p in path.relative_to(root).parts[:-1]):
+                    yield str(path), path
+        else:
+            yield raw, root
+
+
+def privacy_cmd():
+    parser = argparse.ArgumentParser(
+        prog="guardians privacy",
+        description="Scan files locally for secrets and personal data, as the privacy guard does.",
+    )
+    sub = parser.add_subparsers(dest="action")
+    scan_parser = sub.add_parser("scan", help="Scan files, folders, or stdin (-).")
+    scan_parser.add_argument("paths", nargs="+", help="Files or folders to scan; - reads stdin.")
+    scan_parser.add_argument("--ner", action="store_true", help="Also run the local NER model (downloads ~110 MB once).")
+    scan_parser.add_argument("--kinds", default=None, help="Comma-separated kinds to report (default: the config's).")
+    scan_parser.add_argument("--json", action="store_true", help="Print findings as JSON.")
+    args = parser.parse_args()
+    if args.action != "scan":
+        parser.print_help()
+        return
+
+    from guardians_of_the_token import privacy
+    from guardians_of_the_token.config import load_config
+
+    config = load_config(os.getcwd())
+    settings = dict(config.get("privacy_guard") or {})
+    if args.kinds:
+        settings["kinds"] = [k.strip() for k in args.kinds.split(",") if k.strip()]
+    if args.ner:
+        from guardians_of_the_token import ner
+
+        if not ner.is_installed():
+            print("Downloading the NER model (~110 MB, once)...", file=sys.stderr)
+            ner.ensure_ner_model()
+        settings["ner_enabled"] = True
+    config = {**config, "privacy_guard": settings}
+    max_bytes = int(settings.get("max_scan_bytes") or 2_000_000)
+
+    results = []
+    for label, path in _privacy_targets(args.paths):
+        text = sys.stdin.read() if path is None else privacy.read_text_for_scan(str(path), max_bytes)
+        if text is None:
+            continue
+        for f in privacy.scan(text, config):
+            results.append(
+                {
+                    "path": label,
+                    "line": f.line(text),
+                    "kind": f.kind,
+                    "category": f.category,
+                    "source": f.source,
+                    "score": round(f.score, 3),
+                    "preview": privacy.mask(f.value(text)),
+                }
+            )
+
+    if args.json:
+        print(json.dumps(results, indent=2))
+    else:
+        for r in results:
+            source = "" if r["source"] == "rule" else f" [{r['source']} {r['score']:.2f}]"
+            print(f"{r['path']}:{r['line']}  {r['kind']}  {r['preview']}{source}")
+        print(f"{len(results)} finding(s).")
+    if results:
+        sys.exit(1)
+
+
 def report():
     parser = argparse.ArgumentParser(description="Print local Guardians token savings report.")
     parser.add_argument(
@@ -1167,6 +1244,7 @@ def main():
     subcommands.add_parser("update", help="Update Guardians from PyPI.")
     subcommands.add_parser("pause", help="Pause all guards for a while (e.g. 1h, 30m).")
     subcommands.add_parser("resume", help="Resume guards if paused.")
+    subcommands.add_parser("privacy", help="Scan files locally for secrets and personal data.")
     args, remaining = parser.parse_known_args()
 
     if args.command is None:
@@ -1186,6 +1264,7 @@ def main():
         "update": update_cmd,
         "pause": pause_cmd,
         "resume": resume_cmd,
+        "privacy": privacy_cmd,
     }
     if args.command == "dashboard":
         from guardians_of_the_token.dashboard import main as dashboard_main
