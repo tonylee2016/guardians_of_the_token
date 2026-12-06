@@ -1,7 +1,7 @@
 import math
 import os
 import re
-import urllib.request
+import urllib  # noqa: F401 -- urllib.request imported lazily in url_head_metadata (saves ~30 ms per hook)
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
@@ -177,6 +177,8 @@ def url_head_metadata(url: str) -> dict:
     fake_size = TEST_URL_SIZES.get(url)
     if fake_size is not None:
         return {"content_length": fake_size, "content_type": "text/plain; charset=utf-8"}
+
+    import urllib.request
 
     req = urllib.request.Request(url, method="HEAD")
     req.add_header("User-Agent", "GuardiansOfTheToken/1.0")
