@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 import sys
-import urllib.request
+import urllib  # noqa: F401 -- urllib.request imported lazily in latest_pypi_version (saves ~30 ms per hook)
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from importlib import metadata
@@ -59,6 +59,8 @@ def current_version() -> str:
 
 
 def latest_pypi_version(timeout: float = 1.5) -> str:
+    import urllib.request
+
     with urllib.request.urlopen(PYPI_JSON_URL, timeout=timeout) as response:
         payload = json.loads(response.read().decode("utf-8"))
     return str(payload["info"]["version"])

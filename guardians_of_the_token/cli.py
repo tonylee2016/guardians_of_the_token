@@ -115,6 +115,8 @@ CONFIG_TOML = """[features]
 hooks = true
 """
 
+# A [features] table header, allowing indentation and a trailing comment.
+FEATURES_HEADER_RE = re.compile(r"^\s*\[features\]\s*(#.*)?$")
 GOT_MODULE_RE = re.compile(r"guardians_of_the_token\.[A-Za-z0-9_.]+")
 MCP_MODULE = "guardians_of_the_token.mcp_server"
 STATUS_MODULE = "guardians_of_the_token.status"
@@ -301,15 +303,13 @@ def enable_codex_hooks_config(existing: str) -> str:
     migrated = migrate_codex_hooks_feature(existing)
     if has_feature_line(migrated, "hooks"):
         return ensure_codex_mcp_server(migrated)
-    if "[features]" not in existing:
+    lines = existing.splitlines()
+    header = next((i for i, line in enumerate(lines) if FEATURES_HEADER_RE.match(line)), None)
+    if header is None:
         separator = "" if not existing or existing.endswith("\n") else "\n"
         return ensure_codex_mcp_server(f"{existing}{separator}{CONFIG_TOML}")
 
-    lines = existing.splitlines()
-    for index, line in enumerate(lines):
-        if line.strip() == "[features]":
-            lines.insert(index + 1, "hooks = true")
-            break
+    lines.insert(header + 1, "hooks = true")
     result = "\n".join(lines)
     result = result + ("\n" if existing.endswith("\n") else "")
     return ensure_codex_mcp_server(result)

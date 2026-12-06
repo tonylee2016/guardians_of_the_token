@@ -53,7 +53,7 @@ guardians_of_the_token = ["*.html", "claude/skills/*/SKILL.md"]
 
 [tool.coverage.run]
 source = ["guardians_of_the_token", "scripts"]
-branch = false
+branch = true
 patch = ["subprocess"]
 
 [tool.coverage.report]

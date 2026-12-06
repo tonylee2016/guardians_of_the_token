@@ -15,11 +15,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
-import urllib.request
+import urllib  # noqa: F401 -- urllib.request imported lazily in ensure_model (saves ~30 ms per hook)
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import TYPE_CHECKING, Optional, Sequence
 
-import numpy as np
+if TYPE_CHECKING:
+    import numpy as np
 
 _MODELS_DIR = Path(__file__).parent / "models"
 _DEFAULT_MODEL = "all-MiniLM-L6-v2"
@@ -36,6 +37,8 @@ _MODEL_FILES = {
 
 def ensure_model() -> Path:
     """Download the bundled MiniLM files into ``models/`` if missing."""
+    import urllib.request
+
     _MODELS_DIR.mkdir(parents=True, exist_ok=True)
     for name, url in _MODEL_FILES.items():
         path = _MODELS_DIR / name
@@ -104,6 +107,8 @@ def _load(model_name: str = _DEFAULT_MODEL):
 
 def embed(texts: Sequence[str], model_name: str = _DEFAULT_MODEL) -> np.ndarray:
     """Return L2-normalized mean-pooled sentence embeddings."""
+    import numpy as np
+
     sess, tok = _load(model_name)
     encodings = tok.encode_batch(list(texts))
     ids = np.array([e.ids for e in encodings], dtype=np.int64)
@@ -136,6 +141,8 @@ def embed_cached(texts: Sequence[str], model_name: str = _DEFAULT_MODEL) -> np.n
     the new prompt and the odd new chunk need the model. Any cache error just
     falls back to embedding everything.
     """
+    import numpy as np
+
     keys = [hashlib.sha1(t.encode("utf-8")).hexdigest() for t in texts]
     path = _cache_path(model_name)
     cached: dict = {}

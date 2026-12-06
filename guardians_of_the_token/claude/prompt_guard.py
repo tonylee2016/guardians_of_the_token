@@ -20,7 +20,6 @@ import os
 import sys
 from typing import Any, Optional
 
-import numpy as np
 
 from guardians_of_the_token.config import estimate_cost, load_config
 from guardians_of_the_token.embeddings import (
@@ -260,6 +259,8 @@ def _centroid_similarity(chunks: list, prompt: str, *, model_name: str) -> float
     chunks = [c for c in chunks if c]
     if not chunks:
         return 0.0
+    import numpy as np
+
     vectors = embed_cached([*chunks, prompt], model_name=model_name)
     centroid = vectors[:-1].mean(axis=0)
     norm = float(np.linalg.norm(centroid))
