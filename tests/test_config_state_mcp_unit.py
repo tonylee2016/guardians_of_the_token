@@ -295,7 +295,7 @@ def test_dispatch_misc_methods():
 
 
 def test_main_handles_blank_bad_and_failing_requests(monkeypatch):
-    monkeypatch.setattr(mcp_server, "startup_auto_update", lambda: None)
+    monkeypatch.setattr(mcp_server, "startup_auto_update", lambda **_: None)
     lines = [
         "",
         "{not json",

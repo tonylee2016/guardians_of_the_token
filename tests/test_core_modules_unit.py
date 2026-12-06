@@ -40,7 +40,7 @@ def test_codex_extract_text(response, expected):
 
 
 def test_codex_post_edge_paths(monkeypatch, tmp_path):
-    monkeypatch.setattr(codex_post, "startup_auto_update", lambda: None)
+    monkeypatch.setattr(codex_post, "startup_auto_update", lambda **_: None)
     monkeypatch.delenv("GUARDIANS_TEST_TOKENS", raising=False)
     assert run_main(codex_post, monkeypatch, "bad json") == ""
     assert run_main(codex_post, monkeypatch, {"tool_name": "Read"}) == ""

@@ -19,7 +19,7 @@ def _bypass_file(tmp_path, monkeypatch):
     monkeypatch.setattr(codex_guard, "BYPASS_FILE", str(path))
     monkeypatch.delenv("GUARDIANS_BYPASS", raising=False)
     monkeypatch.delenv("GUARDIANS_TEST_SIZE", raising=False)
-    monkeypatch.setattr(codex_guard, "startup_auto_update", lambda: None)
+    monkeypatch.setattr(codex_guard, "startup_auto_update", lambda **_: None)
     return path
 
 

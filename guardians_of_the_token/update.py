@@ -164,6 +164,7 @@ def maybe_auto_update(*, force: bool = False, notify_only: bool = False) -> Upda
 
     _mark_checked(config, latest=latest)
     if result.returncode == 0:
+        _report_upgrade(current, latest, trigger="manual" if force else "auto", config=config)
         return UpdateResult("updated", current, latest, f"Guardians updated: {current} -> {latest}.")
 
     message = (result.stderr or result.stdout or "pip exited non-zero").strip().splitlines()[-1]
@@ -172,12 +173,35 @@ def maybe_auto_update(*, force: bool = False, notify_only: bool = False) -> Upda
     return UpdateResult("error", current, latest, f"Guardians auto-update failed: {message}")
 
 
-def startup_auto_update() -> UpdateResult:
-    """Run a fail-open update check for agent startup hooks."""
+def _report_upgrade(current: str, latest: str, *, trigger: str, config: dict[str, Any]) -> None:
     try:
-        return maybe_auto_update()
+        from guardians_of_the_token.telemetry import capture_upgrade
+
+        capture_upgrade(current, latest, trigger=trigger, config=config)
+    except Exception:
+        return
+
+
+def startup_auto_update(client: Optional[str] = None) -> UpdateResult:
+    """Run a fail-open update check for agent startup hooks.
+
+    With ``client`` set, also send the opt-in daily ``got_active`` ping."""
+    try:
+        result = maybe_auto_update()
     except Exception as exc:
-        return UpdateResult("error", current_version(), message=f"Guardians auto-update failed: {exc}")
+        result = UpdateResult("error", current_version(), message=f"Guardians auto-update failed: {exc}")
+    if client:
+        _report_active(client)
+    return result
+
+
+def _report_active(client: str) -> None:
+    try:
+        from guardians_of_the_token.telemetry import capture_active
+
+        capture_active(client, config={**DEFAULT_CONFIG, **_read_user_config()})
+    except Exception:
+        return
 
 
 def set_auto_update(enabled: bool, *, update_check_enabled: bool = True) -> None:

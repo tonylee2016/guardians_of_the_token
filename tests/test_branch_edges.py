@@ -193,7 +193,7 @@ def test_file_head_and_chunk_on_short_file(tmp_path, monkeypatch):
 
 
 def test_mcp_main_sends_nothing_for_notifications(monkeypatch, capsys):
-    monkeypatch.setattr(mcp_server, "startup_auto_update", lambda: None)
+    monkeypatch.setattr(mcp_server, "startup_auto_update", lambda **_: None)
     note = json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"})
     monkeypatch.setattr(mcp_server.sys, "stdin", io.StringIO(note + "\n"))
     mcp_server.main()

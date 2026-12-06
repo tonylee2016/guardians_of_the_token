@@ -772,7 +772,7 @@ def client_descriptions() -> dict[str, str]:
         "claude_code_hooks": "Guards Claude Code Read, Bash, WebFetch, oversized output, and unrelated prompts in large sessions.",
         "claude_desktop_mcp": "Registers the GOT MCP size tools in the Claude app's chat.",
         "macos_menubar": "Builds a small menu-bar app on this Mac (pause/resume, savings, dashboard) and starts it at login.",
-        TELEMETRY_OPTION: "Sends anonymous install/tool usage metadata only. No paths, URLs, prompts, content, commands, actions, risk, or token counts.",
+        TELEMETRY_OPTION: "Sends anonymous install/upgrade events, a daily active ping (version, OS, client, settings) and hook crash types. No paths, URLs, prompts, content, commands, actions, risk, or token counts.",
         AUTO_UPDATE_OPTION: "Keeps Guardians updated from PyPI when Claude/Codex sessions start. Rate-limited and fail-open.",
     }
 
@@ -1235,6 +1235,26 @@ def pause_cmd():
     )
 
 
+def feedback_cmd():
+    parser = argparse.ArgumentParser(
+        description="Open a pre-filled GitHub issue with your feedback. You review and submit it on GitHub."
+    )
+    parser.add_argument("message", nargs="*", help="Your feedback. Leave empty to write it on GitHub.")
+    parser.add_argument("--client", help="Where you use GOT, e.g. claude_code or codex.")
+    parser.add_argument("--print", dest="print_only", action="store_true", help="Print the link instead of opening a browser.")
+    args = parser.parse_args()
+
+    from guardians_of_the_token.feedback import open_feedback
+
+    url, opened = open_feedback(" ".join(args.message), client=args.client, open_browser=not args.print_only)
+    if opened:
+        print("Opened a pre-filled GitHub issue in your browser. Review it there and click Submit.")
+        print(f"If it didn't open: {url}")
+    else:
+        print("Open this link to review and submit your feedback on GitHub:")
+        print(url)
+
+
 def resume_cmd():
     parser = argparse.ArgumentParser(description="Resume Guardians guards if paused.")
     parser.parse_args()
@@ -1264,6 +1284,7 @@ def main():
     subcommands.add_parser("update", help="Update Guardians from PyPI.")
     subcommands.add_parser("pause", help="Pause all guards for a while (e.g. 1h, 30m).")
     subcommands.add_parser("resume", help="Resume guards if paused.")
+    subcommands.add_parser("feedback", help="Open a pre-filled GitHub issue with your feedback.")
     subcommands.add_parser("privacy", help="Scan files locally for secrets and personal data.")
     subcommands.add_parser("menubar", help="Build, install, or query the macOS menu-bar app.")
     args, remaining = parser.parse_known_args()
@@ -1285,6 +1306,7 @@ def main():
         "update": update_cmd,
         "pause": pause_cmd,
         "resume": resume_cmd,
+        "feedback": feedback_cmd,
         "privacy": privacy_cmd,
     }
     if args.command == "dashboard":

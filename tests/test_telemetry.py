@@ -95,3 +95,155 @@ def test_capture_install_sends_single_anonymous_install_event(monkeypatch):
     assert "risk" not in body["properties"]
     assert "estimated_tokens_bucket" not in body["properties"]
     assert "target" not in body["properties"]
+
+
+def test_capture_upgrade_sends_versions_and_trigger(monkeypatch):
+    bodies = []
+
+    class Response:
+        def close(self):
+            pass
+
+    def fake_urlopen(request, timeout):
+        bodies.append(json.loads(request.data.decode("utf-8")))
+        return Response()
+
+    monkeypatch.setenv("GUARDIANS_TELEMETRY", "1")
+    monkeypatch.setenv("GUARDIANS_TELEMETRY_API_KEY", "phc_test")
+    monkeypatch.setenv("GUARDIANS_TELEMETRY_ID", "anon-test")
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    telemetry.capture_upgrade("1.5.0", "1.5.1", trigger="auto")
+
+    assert len(bodies) == 1
+    body = bodies[0]
+    assert body["event"] == "got_upgrade"
+    assert body["distinct_id"] == "anon-test"
+    assert body["properties"]["from_version"] == "1.5.0"
+    assert body["properties"]["got_version"] == "1.5.1"
+    assert body["properties"]["trigger"] == "auto"
+    assert body["properties"]["$geoip_disable"] is True
+
+
+def test_capture_upgrade_sends_nothing_when_disabled(monkeypatch):
+    calls = []
+    monkeypatch.setenv("GUARDIANS_TELEMETRY", "0")
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: calls.append(a))
+
+    telemetry.capture_upgrade("1.5.0", "1.5.1", trigger="manual")
+
+    assert calls == []
+
+
+def _capture_bodies(monkeypatch, tmp_path):
+    bodies = []
+
+    class Response:
+        def close(self):
+            pass
+
+    def fake_urlopen(request, timeout):
+        bodies.append(json.loads(request.data.decode("utf-8")))
+        return Response()
+
+    monkeypatch.setenv("GUARDIANS_TELEMETRY", "1")
+    monkeypatch.setenv("GUARDIANS_TELEMETRY_API_KEY", "phc_test")
+    monkeypatch.setenv("GUARDIANS_TELEMETRY_ID", "anon-test")
+    monkeypatch.setattr(telemetry, "TELEMETRY_STATE", tmp_path / "telemetry_state.json")
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    return bodies
+
+
+def test_capture_active_sends_once_per_day_per_client(monkeypatch, tmp_path):
+    bodies = _capture_bodies(monkeypatch, tmp_path)
+    config = {"auto_update_enabled": True, "prompt_guard": {"enabled": False}}
+
+    telemetry.capture_active("claude_code", config=config)
+    telemetry.capture_active("claude_code", config=config)
+    telemetry.capture_active("codex", config=config)
+
+    assert [b["properties"]["client"] for b in bodies] == ["claude_code", "codex"]
+    props = bodies[0]["properties"]
+    assert bodies[0]["event"] == "got_active"
+    assert props["auto_update_enabled"] is True
+    assert props["prompt_guard_enabled"] is False
+    assert props["privacy_guard_enabled"] is True
+    assert props["$geoip_disable"] is True
+
+
+def test_capture_active_sends_nothing_when_disabled(monkeypatch, tmp_path):
+    bodies = _capture_bodies(monkeypatch, tmp_path)
+    monkeypatch.setenv("GUARDIANS_TELEMETRY", "0")
+
+    telemetry.capture_active("claude_code", config={})
+
+    assert bodies == []
+    assert not (tmp_path / "telemetry_state.json").exists()
+
+
+def test_run_hook_reports_error_type_only_and_reraises(monkeypatch, tmp_path):
+    import pytest
+
+    bodies = _capture_bodies(monkeypatch, tmp_path)
+    monkeypatch.setattr(telemetry, "_resolve_config", lambda config: {})
+
+    def crash():
+        raise ValueError("/Users/someone/secret/path.txt")
+
+    for _ in range(2):
+        with pytest.raises(ValueError):
+            telemetry.run_hook("claude_prompt_guard", crash)
+
+    assert len(bodies) == 1
+    assert bodies[0]["event"] == "got_hook_error"
+    assert bodies[0]["properties"]["hook"] == "claude_prompt_guard"
+    assert bodies[0]["properties"]["error_type"] == "ValueError"
+    assert "secret" not in json.dumps(bodies[0])
+
+
+def test_run_hook_lets_system_exit_through_without_reporting(monkeypatch, tmp_path):
+    import pytest
+
+    bodies = _capture_bodies(monkeypatch, tmp_path)
+
+    with pytest.raises(SystemExit):
+        telemetry.run_hook("claude_prompt_guard", lambda: (_ for _ in ()).throw(SystemExit(0)))
+
+    assert bodies == []
+
+
+def test_capture_hook_error_swallows_internal_failures(monkeypatch):
+    monkeypatch.setattr(telemetry, "_resolve_config", lambda config: (_ for _ in ()).throw(RuntimeError("x")))
+
+    telemetry.capture_hook_error("claude_prompt_guard", ValueError("boom"))
+
+
+def test_resolve_config_loads_user_config_and_falls_back(monkeypatch):
+    from guardians_of_the_token import config as config_module
+
+    assert telemetry._resolve_config({"a": 1}) == {"a": 1}
+    monkeypatch.setattr(config_module, "load_config", lambda: {"telemetry_enabled": True})
+    assert telemetry._resolve_config(None) == {"telemetry_enabled": True}
+    monkeypatch.setattr(config_module, "load_config", lambda: (_ for _ in ()).throw(OSError("x")))
+    assert telemetry._resolve_config(None) == {}
+
+
+def test_first_today_recovers_from_corrupt_state_and_drops_old_days(monkeypatch, tmp_path):
+    state = tmp_path / "telemetry_state.json"
+    monkeypatch.setattr(telemetry, "TELEMETRY_STATE", state)
+    state.write_text("{not json")
+
+    assert telemetry._first_today("active:codex") is True
+    assert telemetry._first_today("active:codex") is False
+
+    state.write_text(json.dumps({"active:old": "2000-01-01"}))
+    assert telemetry._first_today("active:mcp") is True
+    assert "active:old" not in json.loads(state.read_text())
+
+
+def test_first_today_is_false_when_state_cannot_be_written(monkeypatch, tmp_path):
+    blocker = tmp_path / "file"
+    blocker.write_text("")
+    monkeypatch.setattr(telemetry, "TELEMETRY_STATE", blocker / "telemetry_state.json")
+
+    assert telemetry._first_today("active:codex") is False

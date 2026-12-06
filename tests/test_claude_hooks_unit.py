@@ -233,7 +233,7 @@ def test_session_start_reports_update(monkeypatch):
         status = "updated"
         message = "Guardians updated to 9.9.9."
 
-    monkeypatch.setattr(session_start, "startup_auto_update", lambda: Result())
+    monkeypatch.setattr(session_start, "startup_auto_update", lambda **_: Result())
     code, out = run_main(session_start, monkeypatch, {"source": "resume"})
     assert code == 0
     assert json.loads(out)["hookSpecificOutput"]["additionalContext"] == "Guardians updated to 9.9.9."
