@@ -45,3 +45,9 @@ def _no_pypi_network(monkeypatch):
 def _no_claude_cli(monkeypatch):
     """Installer detection must not depend on whether this machine has the claude CLI."""
     monkeypatch.setattr("guardians_of_the_token.cli.claude_cli", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_macos_menubar(monkeypatch):
+    """Keep integration lists stable: the menu-bar app is only offered when a test opts in."""
+    monkeypatch.setattr("guardians_of_the_token.macos_app.available", lambda: False)
