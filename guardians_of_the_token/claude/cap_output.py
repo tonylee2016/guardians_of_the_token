@@ -20,6 +20,11 @@ built with plain rules, no model:
 The header, exit code, top problems and last lines come first, inside the
 first ~2KB, because Claude Code's own preview of a large result shows only
 its first 2KB. The full output is saved to a file named in the header.
+
+Whatever is printed (raw or summary) first goes through the privacy guard,
+which replaces secrets with [GOT_REDACTED:<kind>#n] placeholders. Private-key
+bodies are masked line by line while streaming (KeyMask), because a summary
+can sample a key's body without the BEGIN line that identifies it.
 """
 from __future__ import annotations
 
@@ -207,6 +212,79 @@ def log_compaction(total: int, kept: int, cwd: str) -> None:
         return
 
 
+def redact_for_context(data: bytes, cwd: str) -> bytes:
+    """Run the privacy guard over what is about to enter context. Never raises."""
+    try:
+        from guardians_of_the_token.claude.privacy_guard import redact_output
+        from guardians_of_the_token.config import load_config
+        from guardians_of_the_token.events import find_project_dir, log_event
+
+        base_dir = find_project_dir(cwd) or cwd
+        config = load_config(str(base_dir))
+        out, found = redact_output(data, config)
+        if found:
+            log_event(
+                {
+                    "client": "claude",
+                    "kind": "privacy",
+                    "target": "Bash output",
+                    "action": "redacted" if out is not data else "logged",
+                    "findings": found,
+                    "risk": "privacy",
+                },
+                config=config,
+                base_dir=base_dir,
+            )
+        return out
+    except Exception:
+        return data
+
+
+KEY_BEGIN = re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")
+KEY_END = re.compile(rb"-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")
+KEY_LINE = b"[GOT_REDACTED:private_key]\n"
+
+
+class KeyMask:
+    """Replace private-key body lines as they stream past.
+
+    Redaction of long output runs on the summary, which samples lines. A
+    sample can hold a key's body without its BEGIN line, which no pattern
+    can recognise afterwards, so key bodies are masked before sampling.
+    Config is only read once a BEGIN line shows up, so normal output costs
+    one regex search per line.
+    """
+
+    def __init__(self, cwd: str):
+        self.cwd = cwd
+        self.inside = False
+        self.enabled = None
+
+    def _is_enabled(self) -> bool:
+        if self.enabled is None:
+            try:
+                from guardians_of_the_token.config import load_config
+                from guardians_of_the_token.events import find_project_dir
+
+                config = load_config(str(find_project_dir(self.cwd) or self.cwd))
+                settings = config.get("privacy_guard") or {}
+                self.enabled = bool(settings.get("enabled", True)) and settings.get("bash_action", "redact") == "redact"
+            except Exception:
+                self.enabled = True  # fail closed: masking a key body is harmless
+        return self.enabled
+
+    def feed(self, raw: bytes) -> bytes:
+        if self.inside:
+            if KEY_END.search(raw):
+                self.inside = False
+                return raw
+            return KEY_LINE
+        begin = KEY_BEGIN.search(raw)
+        if begin and not KEY_END.search(raw, begin.end()) and self._is_enabled():
+            self.inside = True
+        return raw
+
+
 def _fallback(passthrough: bytes, full_path) -> bytes:
     """What to print if the summary itself breaks: the start of the raw output."""
     where = f" Full output: {full_path}" if full_path else ""
@@ -223,6 +301,7 @@ def main() -> None:
     passthrough = bytearray()
     total = 0
     exit_code = None
+    keys = KeyMask(os.getcwd())
 
     for raw in stdin:
         mark = raw.find(EXIT_MARK)
@@ -241,6 +320,7 @@ def main() -> None:
             except OSError:
                 full.close()
                 full, full_path = None, None
+        raw = keys.feed(raw)  # the saved full log keeps the raw bytes
         if len(passthrough) <= PASS_THROUGH_CAP:
             passthrough += raw
         if digest is not None:
@@ -252,7 +332,7 @@ def main() -> None:
         full.close()
 
     if total <= PASS_THROUGH_CAP:
-        out.write(bytes(passthrough))
+        out.write(redact_for_context(bytes(passthrough), os.getcwd()))
         if full_path:
             try:
                 os.remove(full_path)
@@ -265,6 +345,7 @@ def main() -> None:
             summary = digest.render(total, exit_code, full_path).encode("utf-8")
         except Exception:
             summary = _fallback(passthrough, full_path)
+        summary = redact_for_context(summary, os.getcwd())
         out.write(summary)
         out.flush()
         log_compaction(total, len(summary), os.getcwd())

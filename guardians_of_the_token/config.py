@@ -36,6 +36,19 @@ DEFAULT_CONFIG = {
         "embedding_model": "all-MiniLM-L6-v2",
         "fallback_user_prompts": 3,
     },
+    "privacy_guard": {
+        "enabled": True,
+        "prompt_action": "block",   # block | log | off
+        "read_action": "ask",       # ask | block | redact | log | off
+        "bash_action": "redact",    # redact | log | off
+        "kinds": None,              # None = privacy.DEFAULT_KINDS; add "email", "phone"
+        "ner_enabled": False,       # local PII model: names, places, IDs
+        "ner_min_score": 0.50,
+        "ner_max_chars": 20_000,    # ~12 ms per 1k chars on CPU
+        "allow_patterns": [],       # regexes; a matching value is not reported
+        "ignore_paths": [],         # globs the Read check skips
+        "max_scan_bytes": 2_000_000,
+    },
     "project_state": {
         "enabled": True,
         "save_context_pct": 0.70,
