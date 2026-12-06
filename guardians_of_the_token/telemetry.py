@@ -3,14 +3,16 @@ from __future__ import annotations
 import json
 import os
 import platform
+import urllib  # noqa: F401 -- urllib.request imported lazily in _capture (hooks import this module)
 import uuid
-import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from guardians_of_the_token import __version__
 
 TELEMETRY_ID = Path("~/.guardians/telemetry_id").expanduser()
+TELEMETRY_STATE = Path("~/.guardians/telemetry_state.json").expanduser()
 DEFAULT_TIMEOUT = 1.0
 
 def telemetry_enabled(config: Optional[dict[str, Any]] = None) -> bool:
@@ -90,6 +92,95 @@ def install_properties() -> dict[str, Any]:
 
 
 def capture_install(*, config: Optional[dict[str, Any]] = None) -> None:
+    _capture("got_install", install_properties(), config=config)
+
+
+def capture_upgrade(from_version: str, to_version: str, *, trigger: str, config: Optional[dict[str, Any]] = None) -> None:
+    """Send one ``got_upgrade`` event after a successful upgrade (opt-in only)."""
+    properties = {
+        **install_properties(),
+        "got_version": to_version,
+        "from_version": from_version,
+        "trigger": trigger,
+    }
+    _capture("got_upgrade", properties, config=config)
+
+
+def capture_active(client: str, *, config: Optional[dict[str, Any]] = None) -> None:
+    """Send ``got_active`` at most once per UTC day per client (opt-in only)."""
+    config = _resolve_config(config)
+    if not _ready(config) or not _first_today(f"active:{client}"):
+        return
+    guard = lambda name: bool((config.get(name) or {}).get("enabled", True))  # noqa: E731
+    properties = {
+        **install_properties(),
+        "client": client,
+        "auto_update_enabled": bool(config.get("auto_update_enabled")),
+        "prompt_guard_enabled": guard("prompt_guard"),
+        "privacy_guard_enabled": guard("privacy_guard"),
+        "project_state_enabled": guard("project_state"),
+        "confirm_with_prompt": bool(config.get("confirm_with_prompt", True)),
+    }
+    _capture("got_active", properties, config=config)
+
+
+def capture_hook_error(hook: str, error: BaseException, *, config: Optional[dict[str, Any]] = None) -> None:
+    """Send ``got_hook_error`` with the hook name and exception type only, never
+    the message. At most once per UTC day per hook and error type."""
+    try:
+        config = _resolve_config(config)
+        error_type = type(error).__name__
+        if not _ready(config) or not _first_today(f"error:{hook}:{error_type}"):
+            return
+        _capture("got_hook_error", {**install_properties(), "hook": hook, "error_type": error_type}, config=config)
+    except Exception:
+        return
+
+
+def run_hook(hook: str, main: Callable[[], Any]) -> Any:
+    """Run a hook entry point and report an unhandled crash before re-raising it."""
+    try:
+        return main()
+    except Exception as exc:
+        capture_hook_error(hook, exc)
+        raise
+
+
+def _resolve_config(config: Optional[dict[str, Any]]) -> dict[str, Any]:
+    if config is not None:
+        return config
+    try:
+        from guardians_of_the_token.config import load_config
+
+        return load_config()
+    except Exception:
+        return {}
+
+
+def _ready(config: Optional[dict[str, Any]]) -> bool:
+    return telemetry_enabled(config) and bool(telemetry_api_key(config))
+
+
+def _first_today(key: str) -> bool:
+    """True the first time ``key`` is seen on this UTC day; records it."""
+    today = datetime.now(timezone.utc).date().isoformat()
+    try:
+        state = json.loads(TELEMETRY_STATE.read_text()) if TELEMETRY_STATE.exists() else {}
+    except Exception:
+        state = {}
+    if state.get(key) == today:
+        return False
+    state = {k: v for k, v in state.items() if v == today}
+    state[key] = today
+    try:
+        TELEMETRY_STATE.parent.mkdir(parents=True, exist_ok=True)
+        TELEMETRY_STATE.write_text(json.dumps(state, sort_keys=True) + "\n")
+    except Exception:
+        return False
+    return True
+
+
+def _capture(event: str, properties: dict[str, Any], *, config: Optional[dict[str, Any]] = None) -> None:
     if not telemetry_enabled(config):
         return
     api_key = telemetry_api_key(config)
@@ -97,10 +188,12 @@ def capture_install(*, config: Optional[dict[str, Any]] = None) -> None:
         return
     payload = {
         "api_key": api_key,
-        "event": "got_install",
+        "event": event,
         "distinct_id": anonymous_id(),
-        "properties": install_properties(),
+        "properties": properties,
     }
+    import urllib.request
+
     data = json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(
         f"{telemetry_host(config)}/capture/",

@@ -593,7 +593,7 @@ def dispatch(req: dict) -> Optional[dict]:
 
 
 def main():
-    startup_auto_update()
+    startup_auto_update(client="mcp")
 
     for line in sys.stdin:
         line = line.strip()

@@ -90,13 +90,15 @@ finishes, usually within a minute. If it fails, the next session tells you and
 points to `~/.guardians/plugin-install.log`.
 
 Plugin skills are namespaced under the plugin name (a hooks-only install
-names them `/got-unblock`, `/got-resume`, and `/got-pause`):
+names them `/got-unblock`, `/got-resume`, `/got-pause`, and `/got-feedback`):
 
 - `/guardians-of-the-token:got-unblock <prompt>` — bypass the prompt guard for
   one prompt.
 - `/guardians-of-the-token:got-resume` — resume from the saved project-state
   snapshot.
 - `/guardians-of-the-token:got-pause <duration>` — pause all guards for a while.
+- `/guardians-of-the-token:got-feedback <text>` — open a pre-filled GitHub issue
+  with your feedback; you review and submit it on GitHub.
 
 ## What you get
 
@@ -237,6 +239,16 @@ The pause is global and auto-expires (capped at 7 days), so a forgotten pause
 re-enables itself. While it's active every guard exits silently — no context
 blocks, no prompt guard, no output trimming, no snapshots.
 
+### Feedback
+
+```bash
+guardians feedback "the prompt guard blocked a short follow-up"
+```
+
+This opens GitHub's new-issue form with your text, GOT version, OS and Python
+version filled in. Nothing is sent until you submit it there. In Claude Code,
+use `/got-feedback <text>`.
+
 ## Configuration
 
 User config lives at `~/.guardians.json`; per-project overrides go in
@@ -316,8 +328,11 @@ guardians menubar install      # build into ~/Applications and start at login
 guardians menubar uninstall    # stop it and remove the app and login item
 ```
 
-Telemetry is **off by default**. If you opt in, GOT sends a single anonymous
-install event (install ID, version, Python version, OS) — never paths, prompts,
+Telemetry is **off by default**. If you opt in, GOT sends an anonymous
+install event (install ID, version, Python version, OS, CI flag), plus an upgrade
+event (old and new version) after each successful update, a once-a-day "active"
+ping (version, OS, which client, guard on/off settings) and a hook crash report
+(hook name and error type, never the message) — never paths, prompts,
 content, commands, or token counts. Toggle with `GUARDIANS_TELEMETRY=0|1`.
 
 Keep GOT current:
@@ -358,7 +373,10 @@ Everything below is local unless it names a host.
   checks `pypi.org` at most once a day and upgrades within the same major
   version.
 - **Telemetry**: off by default. If you opt in, it sends one anonymous install
-  event (install ID, version, Python version, OS) to PostHog
+  event (install ID, version, Python version, OS, CI flag), plus an upgrade
+  event (old and new version) after each successful update, a once-a-day
+  "active" ping (version, OS, which client, guard on/off settings) and a hook
+  crash report (hook name and error type only), to PostHog
   (`us.i.posthog.com`). It never sends paths, prompts, content, commands, or
   token counts.
 - **MCP server** (`guardians_of_the_token.mcp_server`, also `guardians-mcp`):

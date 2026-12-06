@@ -19,7 +19,7 @@ GH = "ghp" + "_aB3dE5fG7hI9jK1lM3nO5pQ7rS9tU1vW3xY5"
 def _isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(claude_guard, "BYPASS_FILE", str(tmp_path / "bypass"))
     monkeypatch.setattr(codex_guard, "BYPASS_FILE", str(tmp_path / "bypass"))
-    monkeypatch.setattr(codex_guard, "startup_auto_update", lambda: None)
+    monkeypatch.setattr(codex_guard, "startup_auto_update", lambda **_: None)
     monkeypatch.delenv("GUARDIANS_BYPASS", raising=False)
     monkeypatch.delenv("GUARDIANS_TEST_SIZE", raising=False)
     monkeypatch.setenv("GUARDIANS_CONFIG", str(tmp_path / "no-config.json"))

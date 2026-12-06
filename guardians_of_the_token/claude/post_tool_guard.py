@@ -146,4 +146,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    from guardians_of_the_token.telemetry import run_hook
+
+    run_hook("claude_post_tool_guard", main)

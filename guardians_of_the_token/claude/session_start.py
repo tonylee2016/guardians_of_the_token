@@ -53,7 +53,7 @@ def main() -> None:
     payload = _read_payload()
 
     pieces: list[str] = []
-    result = startup_auto_update()
+    result = startup_auto_update(client="claude_code")
     if result.status == "updated" and result.message:
         pieces.append(result.message)
 
@@ -77,4 +77,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from guardians_of_the_token.telemetry import run_hook
+
+    run_hook("claude_session_start", main)

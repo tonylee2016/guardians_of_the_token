@@ -39,7 +39,7 @@ from guardians_of_the_token.transcript import effective_context_window, read_sig
 # conversation rather than naming a topic, so similarity says nothing useful.
 SHORT_PROMPT_WORDS = 3
 
-GOT_SKILLS = ("got-unblock", "got-resume", "got-pause")
+GOT_SKILLS = ("got-unblock", "got-resume", "got-pause", "got-feedback")
 # When installed as a Claude Code plugin, skills are namespaced by plugin name.
 PLUGIN_NAMESPACE = "guardians-of-the-token"
 CONTROL_PREFIXES = (
@@ -353,4 +353,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from guardians_of_the_token.telemetry import run_hook
+
+    run_hook("claude_prompt_guard", main)
