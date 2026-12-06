@@ -301,6 +301,20 @@ guardians-report      # text summary of tokens and dollars saved
 guardians-dashboard   # local web dashboard at 127.0.0.1:8766
 ```
 
+### macOS menu-bar app
+
+On a Mac with the Xcode Command Line Tools (`xcode-select --install`),
+`guardians-install` offers a small menu-bar app: it shows whether the guards
+are on, tokens and dollars saved for a project you pick, and lets you pause,
+resume, or open the dashboard. It is compiled on your Mac and ad-hoc signed,
+so Gatekeeper opens it without a download warning. `--yes` skips it because it
+adds a login item. To manage it directly:
+
+```bash
+guardians menubar install      # build into ~/Applications and start at login
+guardians menubar uninstall    # stop it and remove the app and login item
+```
+
 Telemetry is **off by default**. If you opt in, GOT sends a single anonymous
 install event (install ID, version, Python version, OS) — never paths, prompts,
 content, commands, or token counts. Toggle with `GUARDIANS_TELEMETRY=0|1`.

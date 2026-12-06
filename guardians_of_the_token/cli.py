@@ -718,6 +718,10 @@ def detect_available_integrations() -> list[str]:
         integrations.append("claude_code_plugin" if claude_cli() else "claude_code_hooks")
     if claude_desktop_config_path().parent.exists():
         integrations.append("claude_desktop_mcp")
+    from guardians_of_the_token import macos_app
+
+    if macos_app.available():
+        integrations.append("macos_menubar")
     return integrations
 
 
@@ -754,6 +758,7 @@ def client_labels() -> dict[str, str]:
         "claude_code_plugin": "Claude Code plugin",
         "claude_code_hooks": "Claude Code hooks",
         "claude_desktop_mcp": "Claude Desktop MCP",
+        "macos_menubar": "macOS menu-bar app",
         TELEMETRY_OPTION: "Anonymous telemetry",
         AUTO_UPDATE_OPTION: "Automatic updates",
     }
@@ -766,6 +771,7 @@ def client_descriptions() -> dict[str, str]:
         "claude_code_plugin": "Every Claude Code guard plus the MCP size tools and /got-* skills, in the CLI, IDE extensions, and the Claude app's Code tab. Replaces older GOT hooks in settings.json.",
         "claude_code_hooks": "Guards Claude Code Read, Bash, WebFetch, oversized output, and unrelated prompts in large sessions.",
         "claude_desktop_mcp": "Registers the GOT MCP size tools in the Claude app's chat.",
+        "macos_menubar": "Builds a small menu-bar app on this Mac (pause/resume, savings, dashboard) and starts it at login.",
         TELEMETRY_OPTION: "Sends anonymous install/tool usage metadata only. No paths, URLs, prompts, content, commands, actions, risk, or token counts.",
         AUTO_UPDATE_OPTION: "Keeps Guardians updated from PyPI when Claude/Codex sessions start. Rate-limited and fail-open.",
     }
@@ -930,7 +936,12 @@ def install_auto():
             "No supported client home was detected. Expected ~/.codex and/or ~/.claude."
         )
     show_install_banner()
-    selected = [*integrations, AUTO_UPDATE_OPTION] if args.yes else select_clients_interactive(integrations)
+    # --yes leaves out the menu-bar app: it adds a login item, so it should be a deliberate pick.
+    selected = (
+        [*(i for i in integrations if i != "macos_menubar"), AUTO_UPDATE_OPTION]
+        if args.yes
+        else select_clients_interactive(integrations)
+    )
     configure_user_telemetry(TELEMETRY_OPTION in selected)
     configure_user_auto_update(AUTO_UPDATE_OPTION in selected)
 
@@ -961,6 +972,15 @@ def install_auto():
         print(color("Installing Claude Desktop MCP...", "blue", "bold"))
         install_claude_desktop_mcp()
         installed.append("OK Claude Desktop MCP")
+    if "macos_menubar" in selected:
+        print(color("Building the macOS menu-bar app...", "blue", "bold"))
+        from guardians_of_the_token import macos_app
+
+        try:
+            app = macos_app.install()
+            installed.append(f"OK macOS menu-bar app ({app})")
+        except (RuntimeError, subprocess.CalledProcessError) as exc:
+            print(color(f"Skipped the menu-bar app: {exc}", "yellow"))
 
     ensure_test_files()
     print(color("Installed Guardians into:", "green", "bold"))
@@ -1245,6 +1265,7 @@ def main():
     subcommands.add_parser("pause", help="Pause all guards for a while (e.g. 1h, 30m).")
     subcommands.add_parser("resume", help="Resume guards if paused.")
     subcommands.add_parser("privacy", help="Scan files locally for secrets and personal data.")
+    subcommands.add_parser("menubar", help="Build, install, or query the macOS menu-bar app.")
     args, remaining = parser.parse_known_args()
 
     if args.command is None:
@@ -1271,6 +1292,11 @@ def main():
 
         sys.argv = ["guardians dashboard", *remaining]
         dashboard_main()
+        return
+    if args.command == "menubar":
+        from guardians_of_the_token.macos_app import main as menubar_main
+
+        menubar_main(remaining)
         return
     sys.argv = [f"guardians {args.command}", *remaining]
     dispatch[args.command]()

@@ -49,7 +49,7 @@ guardians-resume = "guardians_of_the_token.cli:resume_cmd"
 include = ["guardians_of_the_token*"]
 
 [tool.setuptools.package-data]
-guardians_of_the_token = ["*.html", "claude/skills/*/SKILL.md"]
+guardians_of_the_token = ["*.html", "claude/skills/*/SKILL.md", "macos/*.swift"]
 
 [tool.coverage.run]
 source = ["guardians_of_the_token", "scripts"]
