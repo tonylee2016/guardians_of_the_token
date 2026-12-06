@@ -7,10 +7,7 @@ Intercepts tool calls BEFORE execution:
            warn_threshold_pct (default 20%) Claude Code shows its Yes/No
            permission prompt with GOT's estimate (or blocks, when
            confirm_with_prompt is false or permissions are bypassed).
-  - Read:  first, the privacy guard scans the file locally for secrets and
-           personal data; it asks, blocks, or reads a redacted copy instead.
-  - Bash:  pipes command through cap_output.py to cap raw output size and
-           redact secrets.
+  - Bash:  pipes command through cap_output.py to cap raw output size.
 
 Config file (~/.guardians.json) — all fields optional:
   {
@@ -30,7 +27,6 @@ import sys
 from typing import Optional
 
 from guardians_of_the_token import context_window as shared_context_window
-from guardians_of_the_token.claude import privacy_guard
 from guardians_of_the_token.config import estimate_cost, load_config, policy_decision
 from guardians_of_the_token.events import log_event
 from guardians_of_the_token.estimate import estimate_file, estimate_url, url_head_metadata
@@ -150,51 +146,6 @@ def modify(tool_input: dict):
         )
     )
     sys.exit(0)
-
-
-def guard_read_privacy(tool_input: dict, config: dict, cwd: str = "", permission_mode: str = ""):
-    """Ask, block, or redact a Read of a file with secrets. Exits when it acts."""
-    file_path = tool_input.get("file_path", "")
-    if not file_path or not os.path.isfile(file_path):
-        return
-    file_config = load_config(file_path)
-    decision = privacy_guard.evaluate_read(file_path, file_config)
-    if decision is None:
-        return
-    action = decision["action"]
-    if action == "redact":
-        redacted_path = privacy_guard.write_redacted_copy(file_path, decision)
-        if redacted_path is None:
-            action = "ask"
-    if action == "ask" and not use_permission_prompt(file_config, permission_mode):
-        action = "block"
-    logged = {"ask": "asked", "block": "blocked", "redact": "redacted"}.get(action, "logged")
-    log_event(
-        {
-            "client": "claude",
-            "kind": "privacy",
-            "target": file_path,
-            "action": logged,
-            "findings": decision["counts"],
-            "risk": "privacy",
-        },
-        config=config,
-        base_dir=cwd,
-    )
-    if action == "redact":
-        new_input = dict(tool_input)
-        new_input["file_path"] = redacted_path
-        modify(new_input)
-    reason, context = privacy_guard.read_ask_reason(file_path, decision)
-    if action == "ask":
-        ask_permission(reason, context)
-    if action == "block":
-        print(
-            f"{reason}\nTo read it anyway: touch {BYPASS_FILE} and retry, "
-            "or set privacy_guard.read_action in .guardians.toml.",
-            file=sys.stderr,
-        )
-        sys.exit(2)
 
 
 def guard_read(
@@ -439,7 +390,6 @@ def dispatch(payload: dict):
     permission_mode = payload.get("permission_mode", "")
 
     if tool_name == "Read":
-        guard_read_privacy(tool_input, config, cwd=cwd, permission_mode=permission_mode)
         guard_read(
             tool_input,
             transcript_path,

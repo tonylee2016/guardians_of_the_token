@@ -20,9 +20,6 @@ built with plain rules, no model:
 The header, exit code, top problems and last lines come first, inside the
 first ~2KB, because Claude Code's own preview of a large result shows only
 its first 2KB. The full output is saved to a file named in the header.
-
-Whatever is printed (raw or summary) first goes through the privacy guard,
-which replaces secrets with [GOT_REDACTED:<kind>#n] placeholders.
 """
 from __future__ import annotations
 
@@ -210,34 +207,6 @@ def log_compaction(total: int, kept: int, cwd: str) -> None:
         return
 
 
-def redact_for_context(data: bytes, cwd: str) -> bytes:
-    """Run the privacy guard over what is about to enter context. Never raises."""
-    try:
-        from guardians_of_the_token.claude.privacy_guard import redact_output
-        from guardians_of_the_token.config import load_config
-        from guardians_of_the_token.events import find_project_dir, log_event
-
-        base_dir = find_project_dir(cwd) or cwd
-        config = load_config(str(base_dir))
-        out, found = redact_output(data, config)
-        if found:
-            log_event(
-                {
-                    "client": "claude",
-                    "kind": "privacy",
-                    "target": "Bash output",
-                    "action": "redacted" if out is not data else "logged",
-                    "findings": found,
-                    "risk": "privacy",
-                },
-                config=config,
-                base_dir=base_dir,
-            )
-        return out
-    except Exception:
-        return data
-
-
 def _fallback(passthrough: bytes, full_path) -> bytes:
     """What to print if the summary itself breaks: the start of the raw output."""
     where = f" Full output: {full_path}" if full_path else ""
@@ -283,7 +252,7 @@ def main() -> None:
         full.close()
 
     if total <= PASS_THROUGH_CAP:
-        out.write(redact_for_context(bytes(passthrough), os.getcwd()))
+        out.write(bytes(passthrough))
         if full_path:
             try:
                 os.remove(full_path)
@@ -296,7 +265,6 @@ def main() -> None:
             summary = digest.render(total, exit_code, full_path).encode("utf-8")
         except Exception:
             summary = _fallback(passthrough, full_path)
-        summary = redact_for_context(summary, os.getcwd())
         out.write(summary)
         out.flush()
         log_compaction(total, len(summary), os.getcwd())

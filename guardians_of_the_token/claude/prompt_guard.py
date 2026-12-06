@@ -22,8 +22,6 @@ from typing import Any, Optional
 
 import numpy as np
 
-from guardians_of_the_token.claude.privacy_guard import evaluate_prompt as evaluate_privacy
-from guardians_of_the_token.claude.privacy_guard import prompt_block_reason as privacy_block_reason
 from guardians_of_the_token.config import estimate_cost, load_config
 from guardians_of_the_token.embeddings import (
     EmbeddingUnavailable,
@@ -286,25 +284,6 @@ def main() -> None:
     transcript_path = str(payload.get("transcript_path") or "")
     cwd = payload.get("cwd") or os.getcwd()
     config = load_config(cwd)
-
-    # Privacy first: a prompt with secrets is blocked whatever its topic.
-    privacy_decision = evaluate_privacy(prompt, config)
-    if privacy_decision.get("counts"):
-        log_event(
-            {
-                "client": "claude",
-                "kind": "privacy",
-                "target": "prompt",
-                "action": privacy_decision["action"],
-                "reason": privacy_decision["reason"],
-                "findings": privacy_decision["counts"],
-                "risk": "privacy",
-            },
-            config=config,
-            base_dir=cwd,
-        )
-    if privacy_decision["action"] == "blocked":
-        _block(privacy_block_reason(privacy_decision))
 
     decision = evaluate(prompt, transcript_path, config)
     log_event(
