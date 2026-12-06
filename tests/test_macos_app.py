@@ -192,3 +192,30 @@ def test_main_dispatches_menubar(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["guardians", "menubar", "status", "--project", "x"])
     cli.main()
     assert seen == [["status", "--project", "x"]]
+
+
+def test_privacy_summary_counts_kept_and_flagged_values():
+    events = [
+        {"kind": "privacy", "action": "blocked", "findings": {"aws_access_key": 2}},
+        {"kind": "privacy", "action": "redacted", "findings": {"email": 3, "aws_access_key": 1}},
+        {"kind": "privacy", "action": "asked", "findings": {"email": 1}},
+        {"kind": "privacy", "action": "logged", "findings": {"ssn": 9}},  # seen, not stopped
+        {"kind": "privacy", "action": "blocked"},  # no findings recorded
+        {"kind": "file_read", "action": "blocked", "estimated_tokens": 10},
+    ]
+    summary = macos_app.privacy_summary(events)
+    assert summary["kept_private"] == 6
+    assert summary["flagged"] == 1
+    assert summary["top_kinds"] == [
+        {"kind": "email", "count": 4},
+        {"kind": "aws_access_key", "count": 3},
+    ]
+    assert macos_app.privacy_summary([]) == {"kept_private": 0, "flagged": 0, "top_kinds": []}
+
+
+def test_app_status_includes_privacy(tmp_path):
+    (tmp_path / ".got").mkdir()
+    (tmp_path / ".got" / "events.jsonl").write_text(
+        json.dumps({"kind": "privacy", "action": "redacted", "findings": {"jwt": 2}}) + "\n"
+    )
+    assert macos_app.app_status(tmp_path)["privacy"]["kept_private"] == 2

@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 from typing import Any, Optional
 
@@ -47,8 +48,32 @@ def package_version() -> str:
         return "unknown"
 
 
+def privacy_summary(events: list[dict[str, Any]]) -> dict[str, Any]:
+    """What the privacy guard did, from the event log. Counts kinds only, never values.
+
+    Blocked and redacted values never reached the model, so they count as kept private.
+    Asked reads are flagged: the log does not record whether the user said Yes.
+    """
+    kept: Counter = Counter()
+    flagged: Counter = Counter()
+    for event in events:
+        if event.get("kind") != "privacy" or not isinstance(event.get("findings"), dict):
+            continue
+        bucket = {"blocked": kept, "redacted": kept, "asked": flagged}.get(event.get("action"))
+        if bucket is None:
+            continue
+        for kind, count in event["findings"].items():
+            bucket[str(kind)] += int(count or 0)
+    return {
+        "kept_private": sum(kept.values()),
+        "flagged": sum(flagged.values()),
+        "top_kinds": [{"kind": k, "count": n} for k, n in (kept + flagged).most_common(3)],
+    }
+
+
 def app_status(project: Optional[str | Path] = None) -> dict[str, Any]:
     """Everything the menu shows, in one call."""
+    from guardians_of_the_token.events import read_events
     from guardians_of_the_token.pause import format_duration, pause_remaining
     from guardians_of_the_token.report import report_data
 
@@ -63,6 +88,7 @@ def app_status(project: Optional[str | Path] = None) -> dict[str, Any]:
         "tokens_saved": data["tokens_saved"],
         "cost_saved": data["cost_saved"],
         "saved_operations": data["blocked_operations"],
+        "privacy": privacy_summary(read_events(project_dir)),
     }
 
 

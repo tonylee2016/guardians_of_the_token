@@ -9,6 +9,16 @@
 import AppKit
 import SwiftUI
 
+struct GOTPrivacy: Decodable {
+    struct Kind: Decodable {
+        var kind: String
+        var count: Int
+    }
+    var kept_private: Int
+    var flagged: Int
+    var top_kinds: [Kind]
+}
+
 struct GOTStatus: Decodable {
     var version: String
     var paused: Bool
@@ -17,6 +27,7 @@ struct GOTStatus: Decodable {
     var tokens_saved: Int
     var cost_saved: Double
     var saved_operations: Int
+    var privacy: GOTPrivacy?
 }
 
 @MainActor
@@ -152,6 +163,28 @@ final class GuardiansModel: ObservableObject {
     }
 }
 
+struct PrivacySection: View {
+    let privacy: GOTPrivacy?
+
+    var body: some View {
+        if let p = privacy, p.kept_private + p.flagged > 0 {
+            if p.kept_private > 0 {
+                Text("🔒 \(p.kept_private.formatted()) private values kept from the model")
+            }
+            if p.flagged > 0 {
+                Text("\(p.flagged.formatted()) more flagged for your OK")
+            }
+            if !p.top_kinds.isEmpty {
+                Text("Mostly " + p.top_kinds.map {
+                    "\($0.kind.replacingOccurrences(of: "_", with: " ")) ×\($0.count)"
+                }.joined(separator: ", "))
+            }
+        } else {
+            Text("🔒 No secrets seen yet")
+        }
+    }
+}
+
 struct GuardiansMenu: View {
     @ObservedObject var model: GuardiansModel
 
@@ -162,6 +195,8 @@ struct GuardiansMenu: View {
             Divider()
             Text("\(URL(fileURLWithPath: s.project).lastPathComponent): ~\(s.tokens_saved.formatted()) tokens saved")
             Text("\(s.saved_operations.formatted()) saves · \(s.cost_saved.formatted(.currency(code: "USD")))")
+            Divider()
+            PrivacySection(privacy: s.privacy)
             Divider()
             if s.paused {
                 Button("Resume Guards") { model.resume() }
