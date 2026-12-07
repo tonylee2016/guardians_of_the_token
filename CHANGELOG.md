@@ -1,0 +1,28 @@
+# Changelog
+
+## 1.6.0
+
+### Added
+
+- **Local privacy guard** (#20). Scans what is about to reach the remote model, on your machine:
+  - Prompts with secrets are blocked; `GOT_UNBLOCK` sends them anyway.
+  - Files Claude reads are redacted by default: Claude gets a copy with values replaced by `[GOT_REDACTED:<kind>#n]` (configurable: ask, block, log, off).
+  - Secrets in Bash output are replaced with `[GOT_REDACTED:<kind>#n]`.
+  - Codex shell commands that dump secret files are denied.
+  - Detects cloud/API keys, private keys, JWTs, bearer tokens, URL passwords, high-entropy secrets, card numbers, SSNs and dates of birth.
+  - Optional local PII model (`gravitee-io/bert-small-pii-detection`, 29 MB) for names, addresses and IDs.
+  - New `guardians privacy scan <paths|->` command; exits 1 on findings.
+  - Events record kinds and counts only, never values.
+- **macOS menu-bar app** (#21). Built on your own Mac with `swiftc`: pause/resume, savings and the dashboard. Offered by the installer (not with `--yes`, since it adds a login item); also `guardians menubar`.
+- **Feedback command** (#22). `guardians feedback "..."` and the `/got-feedback` skill open a pre-filled GitHub issue. Nothing is sent until you submit it.
+- **Opt-in telemetry events** (#22), still off by default: `got_upgrade`, `got_active` (at most once a day per client) and `got_hook_error` (hook name and exception type only).
+- **Plugin icon** for the plugin directory (#18).
+
+### Changed
+
+- **Prompt guard now defaults to `granite-embedding-30m-english`** (#23). On the off-topic benchmark it wrongly blocks 6% of on-topic prompts (MiniLM: 27%) while still catching 78% of off-topic ones. Existing installs keep MiniLM until they choose: `guardians update` asks once (`--switch-model` switches directly), and the session-start hook leaves a once-a-day note until then. `embedding_model` in the config now actually selects the model. Granite downloads from a pinned revision with a SHA-256 check.
+- Faster hook start-up through lazy imports; full branch coverage is now required in CI (#19).
+
+### Security
+
+- Private-key bodies are masked while output streams, so a summary cannot sample key lines that lack their `BEGIN` header.

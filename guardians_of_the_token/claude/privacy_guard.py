@@ -72,7 +72,7 @@ def prompt_block_reason(decision: dict[str, Any]) -> str:
 def evaluate_read(file_path: str, config: dict[str, Any]) -> Optional[dict[str, Any]]:
     """Findings for a file the agent wants to Read, or None when there is nothing to do."""
     settings = privacy.settings(config)
-    action = _action(settings, "read_action", "ask")
+    action = _action(settings, "read_action", "redact")
     if action == "off":
         return None
     if matches_any_path(file_path, settings.get("ignore_paths") or [], config.get("project_root")):

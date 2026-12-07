@@ -39,7 +39,7 @@ DEFAULT_CONFIG = {
     "privacy_guard": {
         "enabled": True,
         "prompt_action": "block",   # block | log | off
-        "read_action": "ask",       # ask | block | redact | log | off
+        "read_action": "redact",    # redact | ask | block | log | off
         "bash_action": "redact",    # redact | log | off
         "kinds": None,              # None = privacy.DEFAULT_KINDS; add "email", "phone"
         "ner_enabled": False,       # local PII model: names, places, IDs

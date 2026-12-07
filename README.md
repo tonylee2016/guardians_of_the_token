@@ -13,6 +13,8 @@
 It runs locally and watches the moves that quietly blow up your context window —
 reading a huge file, fetching a big page, dumping noisy command output, or
 drifting off-topic in a long session — and pauses them before they cost you.
+It also keeps API keys, passwords, and other secrets in your prompts, files, and
+command output from reaching the model.
 
 ![Prompt guard demo](assets/prompt-guard-demo.gif)
 
@@ -61,6 +63,7 @@ can. Pick from the checkbox list, or add `--yes` to take everything detected
 | Codex CLI | Hooks in `~/.codex/hooks.json` |
 | Codex app | MCP size tools in `~/.codex/config.toml` |
 | Claude app chat (Claude Desktop) | MCP size tools in `claude_desktop_config.json` |
+| macOS (optional) | A menu-bar app built on your Mac, started at login. `--yes` skips it. See [macOS menu-bar app](#macos-menu-bar-app). |
 
 Every hook and MCP entry runs GOT with the full path of the Python it was
 installed into, so pipx and virtualenv installs work. Running `guardians-install`
@@ -198,7 +201,7 @@ data, on your machine, before it is sent:
 | Where | Default | Other options |
 | --- | --- | --- |
 | Your prompt (Claude Code) | block; resend with `GOT_UNBLOCK` to send as is | `log`, `off` |
-| `Read` of a file (Claude Code) | Yes/No prompt listing what it found | `block`, `redact` (Claude reads a redacted copy), `log`, `off` |
+| `Read` of a file (Claude Code) | Claude reads a copy with values replaced by `[GOT_REDACTED:<kind>#n]` | `ask` (Yes/No prompt listing what it found), `block`, `log`, `off` |
 | `Bash` output (Claude Code) | values replaced with `[GOT_REDACTED:<kind>#n]` | `log`, `off` |
 | Shell file dumps (Codex CLI) | denied | `log`, `off` |
 
@@ -218,6 +221,11 @@ Apache-2.0, run with onnxruntime like the prompt guard. It adds about 8 ms per
 or output (`ner_max_chars`). It catches names inside code, JSON, CSV and logs
 as well as in prose. Without it, GOT uses the rules alone. The model was picked
 against five others with `bench/pii_model_eval.py`.
+
+A redacted read points Claude at a copy in `~/.guardians/redacted/` (mode
+0600), so Claude sees the file's shape but not the values. If you want Claude
+to edit a file like `.env` itself, set `"read_action": "ask"` or add the path
+to `ignore_paths`.
 
 Hooks cannot rewrite a prompt, only block it, so prompts are blocked rather
 than redacted. Events record only the kind and count of what was found, never
@@ -285,7 +293,7 @@ User config lives at `~/.guardians.json`; per-project overrides go in
   "privacy_guard": {
     "enabled": true,
     "prompt_action": "block",
-    "read_action": "ask",
+    "read_action": "redact",
     "bash_action": "redact",
     "ner_enabled": false,
     "allow_patterns": ["^sk_test_"],
@@ -391,6 +399,11 @@ Everything below is local unless it names a host.
   crash report (hook name and error type only), to PostHog
   (`us.i.posthog.com`). It never sends paths, prompts, content, commands, or
   token counts.
+- **macOS menu-bar app** (only if you pick it): compiled on your Mac with
+  `swiftc`, ad-hoc signed, installed to `~/Applications`, and added as a login
+  item. It reads GOT's local status and sends nothing.
+- **Feedback**: `guardians feedback` and `/got-feedback` open a pre-filled
+  GitHub issue in your browser. Nothing is sent until you submit it there.
 - **MCP server** (`guardians_of_the_token.mcp_server`, also `guardians-mcp`):
   local stdio server, no network listener.
 

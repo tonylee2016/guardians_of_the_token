@@ -1,7 +1,7 @@
 {
   "name": "guardians-of-the-token",
-  "version": "1.5.1",
-  "description": "Guards Claude Code from accidental large-context file reads, web fetches, and tool output. Estimates token cost before tools execute and blocks or warns when a single operation would consume a significant portion of your context window.",
+  "version": "1.6.0",
+  "description": "Guards your Claude Code context window and your secrets, locally. Asks before a large file read or web fetch, caps oversized command output, holds off-topic prompts in long sessions, saves a resume snapshot before compaction, and redacts API keys, passwords, and other secrets from files and command output before they reach the model.",
   "author": {
     "name": "Tony Li",
     "email": "tonylee2016@gmail.com"
@@ -9,5 +9,5 @@
   "homepage": "https://github.com/tonylee2016/guardians_of_the_token",
   "repository": "https://github.com/tonylee2016/guardians_of_the_token",
   "license": "MIT",
-  "keywords": ["context", "tokens", "guard", "hooks", "mcp", "token-budget"]
+  "keywords": ["context", "tokens", "guard", "hooks", "mcp", "token-budget", "privacy", "secrets", "redaction"]
 }
