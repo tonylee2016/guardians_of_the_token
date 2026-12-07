@@ -443,3 +443,13 @@ def test_embed_cached_reuses_vectors_and_fails_open(monkeypatch, tmp_path):
     monkeypatch.setattr(embeddings, "_cache_path", lambda name: tmp_path / "file" / "sub" / "c.npz")
     (tmp_path / "file").write_text("")
     assert embeddings.embed_cached(["eeeeee"], model_name="m/x").tolist() == [[6.0, 1.0]]
+
+
+def test_runtime_available_follows_onnxruntime_import(monkeypatch):
+    import importlib.util
+
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: None if name == "onnxruntime" else real(name, *a))
+    assert embeddings.runtime_available() is False
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: object())
+    assert embeddings.runtime_available() is True

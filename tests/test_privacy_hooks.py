@@ -285,6 +285,7 @@ def test_cli_scan_files_dirs_and_stdin(tmp_path, monkeypatch, capsys, secret_fil
 
 def test_cli_scan_with_ner(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("guardians_of_the_token.embeddings.runtime_available", lambda: True)
     downloads = []
     monkeypatch.setattr(ner, "is_installed", lambda: bool(downloads))
     monkeypatch.setattr(ner, "ensure_ner_model", lambda: downloads.append(1))
@@ -293,6 +294,18 @@ def test_cli_scan_with_ner(tmp_path, monkeypatch, capsys):
     assert code == 1 and "person" in out and "[ner 0.97]" in out
     code, out = cli_run(monkeypatch, capsys, "scan", "-", "--ner", stdin="Alice went home")
     assert downloads == [1]
+
+
+def test_cli_scan_with_ner_without_onnxruntime(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("guardians_of_the_token.embeddings.runtime_available", lambda: False)
+    monkeypatch.setattr(ner, "ensure_ner_model", lambda: pytest.fail("must not download"))
+    monkeypatch.setattr(ner, "detect", lambda text: pytest.fail("must not run NER"))
+    monkeypatch.setattr(sys, "argv", ["guardians", "privacy", "scan", "-", "--ner"])
+    monkeypatch.setattr(sys, "stdin", io.StringIO("Alice went home"))
+    cli.main()
+    captured = capsys.readouterr()
+    assert "0 finding(s)." in captured.out and "--ner is skipped" in captured.err
 
 
 def test_cli_privacy_without_action_prints_help(monkeypatch, capsys):

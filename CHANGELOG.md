@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Installs on Python 3.15.** `onnxruntime` has no build for 3.15 yet, so it is now only required on 3.14 and earlier. On 3.15 the context, privacy (rules), resume and output guards work; the prompt guard lets prompts through and `guardians privacy scan --ner` falls back to the rules. The installer says so instead of downloading a model it cannot run.
+
 ## 1.6.0
 
 ### Added

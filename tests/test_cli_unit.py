@@ -112,6 +112,7 @@ def test_install_claude_skills_global_edge_cases(monkeypatch, tmp_path):
 
 
 def test_ensure_prompt_guard_model(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr("guardians_of_the_token.embeddings.runtime_available", lambda: True)
     monkeypatch.setattr("guardians_of_the_token.embeddings.ensure_model", lambda model: tmp_path)
     real_ensure_model()
     assert f"Prompt-guard model ready in {tmp_path}" in capsys.readouterr().out
@@ -122,6 +123,15 @@ def test_ensure_prompt_guard_model(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr("guardians_of_the_token.embeddings.ensure_model", offline)
     real_ensure_model()
     assert "Could not pre-fetch prompt-guard model: no network" in capsys.readouterr().out
+
+
+def test_ensure_prompt_guard_model_without_onnxruntime(monkeypatch, capsys):
+    fetched = []
+    monkeypatch.setattr("guardians_of_the_token.embeddings.runtime_available", lambda: False)
+    monkeypatch.setattr("guardians_of_the_token.embeddings.ensure_model", lambda model: fetched.append(model))
+    real_ensure_model()
+    out = capsys.readouterr().out
+    assert fetched == [] and "prompt guard and the PII model are off" in out
 
 
 # ---------- interactive selection ----------

@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import subprocess
@@ -486,6 +487,10 @@ def test_main_logs_allowed_event_locally(tmp_path):
     assert entry["reason"] == "allowlisted"
 
 
+@pytest.mark.skipif(
+    importlib.util.find_spec("onnxruntime") is None,
+    reason="runs the real embedding model; onnxruntime has no build for this Python",
+)
 def test_main_logs_blocked_event_locally(tmp_path, monkeypatch):
     # Set pressure floor to 0 so any transcript with a recap triggers the
     # embedding check, regardless of file size.

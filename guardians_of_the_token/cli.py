@@ -587,8 +587,18 @@ def _ensure_prompt_guard_model() -> None:
     isn't dominated by a one-time download. Best-effort: surface a hint but
     don't fail the install if it can't reach HuggingFace."""
     try:
-        from guardians_of_the_token.embeddings import configured_model, ensure_model
+        from guardians_of_the_token.embeddings import configured_model, ensure_model, runtime_available
 
+        if not runtime_available():
+            print(
+                color(
+                    "NOTE  onnxruntime has no build for this Python yet, so the prompt guard "
+                    "and the PII model are off. The other guards work. Use Python 3.10-3.14 "
+                    "for all of them.",
+                    "yellow",
+                )
+            )
+            return
         model = configured_model()
         print(color(f"Fetching prompt-guard embedding model ({model})...", "blue", "bold"))
         path = ensure_model(model)
@@ -1097,11 +1107,19 @@ def privacy_cmd():
         settings["kinds"] = [k.strip() for k in args.kinds.split(",") if k.strip()]
     if args.ner:
         from guardians_of_the_token import ner
+        from guardians_of_the_token.embeddings import runtime_available
 
-        if not ner.is_installed():
-            print("Downloading the PII model (~29 MB, once)...", file=sys.stderr)
-            ner.ensure_ner_model()
-        settings["ner_enabled"] = True
+        if not runtime_available():
+            print(
+                "onnxruntime has no build for this Python yet, so --ner is skipped. "
+                "Scanning with the rules only.",
+                file=sys.stderr,
+            )
+        else:
+            if not ner.is_installed():
+                print("Downloading the PII model (~29 MB, once)...", file=sys.stderr)
+                ner.ensure_ner_model()
+            settings["ner_enabled"] = True
     config = {**config, "privacy_guard": settings}
     max_bytes = int(settings.get("max_scan_bytes") or 2_000_000)
 
