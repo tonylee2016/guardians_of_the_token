@@ -33,7 +33,7 @@ DEFAULT_CONFIG = {
         "very_low_similarity": None,
         "unblock_prefix": "GOT_UNBLOCK",
         "embedding_backend": "onnx",
-        "embedding_model": "all-MiniLM-L6-v2",
+        "embedding_model": "granite-embedding-30m-english",
         "fallback_user_prompts": 3,
     },
     "privacy_guard": {
@@ -44,7 +44,7 @@ DEFAULT_CONFIG = {
         "kinds": None,              # None = privacy.DEFAULT_KINDS; add "email", "phone"
         "ner_enabled": False,       # local PII model: names, places, IDs
         "ner_min_score": 0.50,
-        "ner_max_chars": 20_000,    # ~12 ms per 1k chars on CPU
+        "ner_max_chars": 20_000,    # ~8 ms per 1k chars on CPU
         "allow_patterns": [],       # regexes; a matching value is not reported
         "ignore_paths": [],         # globs the Read check skips
         "max_scan_bytes": 2_000_000,

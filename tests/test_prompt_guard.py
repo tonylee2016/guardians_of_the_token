@@ -250,6 +250,45 @@ def test_embedding_failure_fails_open(monkeypatch):
     _assert_allowed(decision, "embedding-unavailable")
 
 
+def _record_model(monkeypatch, similarity: float):
+    used = []
+
+    def fake(chunks, prompt, model_name=None):
+        used.append(model_name)
+        return similarity
+
+    monkeypatch.setattr(prompt_guard, "_centroid_similarity", fake)
+    return used
+
+
+def test_missing_granite_falls_back_to_minilm_threshold(monkeypatch):
+    _stub_signals(monkeypatch, anchor="topic", source="recap", live_tokens=180_000)
+    monkeypatch.setattr(prompt_guard, "is_available", lambda name: name == "all-MiniLM-L6-v2")
+    used = _record_model(monkeypatch, similarity=0.30)
+    decision = prompt_guard.evaluate(
+        "a long prompt about some other thing entirely",
+        "x",
+        _config(embedding_model=None, very_low_similarity=None),
+    )
+    assert used == ["all-MiniLM-L6-v2"]
+    assert decision["threshold"] == pytest.approx(0.12)
+    _assert_allowed(decision, "high-similarity")
+
+
+def test_default_model_is_granite_when_downloaded(monkeypatch):
+    _stub_signals(monkeypatch, anchor="topic", source="recap", live_tokens=180_000)
+    monkeypatch.setattr(prompt_guard, "is_available", lambda name: True)
+    used = _record_model(monkeypatch, similarity=0.30)
+    decision = prompt_guard.evaluate(
+        "a long prompt about some other thing entirely",
+        "x",
+        _config(embedding_model=None, very_low_similarity=None),
+    )
+    assert used == ["granite-embedding-30m-english"]
+    assert decision["threshold"] == pytest.approx(0.60)
+    assert decision["action"] == "blocked"
+
+
 # --- transcript anchor extraction ---
 
 

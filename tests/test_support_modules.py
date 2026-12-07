@@ -1,5 +1,6 @@
 """Tests for dashboard, embeddings, events, pause, telemetry, and the test fixtures."""
 
+import hashlib
 import io
 import json
 import sys
@@ -60,65 +61,169 @@ def test_dashboard_main_stops_on_ctrl_c(tmp_path, monkeypatch, capsys):
 # ---------- embeddings ----------
 
 
+class _FakeResp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 def test_ensure_model_downloads_missing_files(tmp_path, monkeypatch):
     monkeypatch.setattr(embeddings, "_MODELS_DIR", tmp_path / "models")
     (tmp_path / "models").mkdir()
     (tmp_path / "models" / "config.json").write_text("{}")  # already present: skipped
     fetched = []
 
-    class FakeResp(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
     def fake_urlopen(url):
         fetched.append(url)
-        return FakeResp(b"data")
+        return _FakeResp(b"data")
 
     monkeypatch.setattr(embeddings.urllib.request, "urlopen", fake_urlopen)
-    assert embeddings.ensure_model() == tmp_path / "models"
-    assert len(fetched) == len(embeddings._MODEL_FILES) - 1
+    assert embeddings.ensure_model("all-MiniLM-L6-v2") == tmp_path / "models"
+    assert len(fetched) == len(embeddings.MODELS["all-MiniLM-L6-v2"].files) - 1
     assert (tmp_path / "models" / "model.onnx").read_bytes() == b"data"
 
 
+def test_ensure_model_granite_uses_subdir_and_pinned_revision(tmp_path, monkeypatch):
+    monkeypatch.setattr(embeddings, "_MODELS_DIR", tmp_path)
+    spec = embeddings.MODELS["granite-embedding-30m-english"]
+    fetched = []
+    payload = b"onnx"
+    digests = {"model.onnx": hashlib.sha256(payload).hexdigest()}
+    monkeypatch.setitem(
+        embeddings.MODELS,
+        "granite-embedding-30m-english",
+        embeddings.ModelSpec(**{**spec.__dict__, "sha256": digests}),
+    )
+    monkeypatch.setattr(embeddings.urllib.request, "urlopen", lambda url: fetched.append(url) or _FakeResp(payload))
+    target = embeddings.ensure_model()
+    assert target == tmp_path / "granite-embedding-30m-english"
+    assert all(f"/resolve/{spec.revision}/" in u for u in fetched)
+    assert (target / "model.onnx").read_bytes() == payload
+    assert not list(target.glob("*.part"))
+
+
+def test_ensure_model_rejects_checksum_mismatch(tmp_path, monkeypatch):
+    monkeypatch.setattr(embeddings, "_MODELS_DIR", tmp_path)
+    monkeypatch.setattr(embeddings.urllib.request, "urlopen", lambda url: _FakeResp(b"tampered"))
+    with pytest.raises(embeddings.EmbeddingUnavailable, match="Checksum"):
+        embeddings.ensure_model("granite-embedding-30m-english")
+    target = tmp_path / "granite-embedding-30m-english"
+    assert not (target / "model.onnx").exists()
+    assert not list(target.glob("*.part"))
+
+
+def test_unknown_model_is_unavailable():
+    with pytest.raises(embeddings.EmbeddingUnavailable, match="Unknown embedding model"):
+        embeddings._load("bge-small-en-v1.5")
+    assert not embeddings.is_available("bge-small-en-v1.5")
+
+
 def test_load_reports_missing_model(tmp_path, monkeypatch):
-    monkeypatch.setattr(embeddings, "_session", None)
-    monkeypatch.setattr(embeddings, "_tokenizer", None)
+    monkeypatch.setattr(embeddings, "_loaded", {})
     monkeypatch.setattr(embeddings, "_MODELS_DIR", tmp_path)
     with pytest.raises(embeddings.EmbeddingUnavailable, match="not found"):
         embeddings._load()
+    assert not embeddings.is_available()
 
 
 def test_load_reports_missing_runtime(tmp_path, monkeypatch):
-    monkeypatch.setattr(embeddings, "_session", None)
-    monkeypatch.setattr(embeddings, "_tokenizer", None)
+    monkeypatch.setattr(embeddings, "_loaded", {})
     monkeypatch.setattr(embeddings, "_MODELS_DIR", tmp_path)
     (tmp_path / "model.onnx").write_text("x")
     (tmp_path / "tokenizer.json").write_text("x")
     monkeypatch.setitem(sys.modules, "onnxruntime", None)  # makes the import fail
     with pytest.raises(embeddings.EmbeddingUnavailable, match="onnxruntime"):
-        embeddings._load()
+        embeddings._load("all-MiniLM-L6-v2")
 
 
-def test_load_returns_cached_session(monkeypatch):
-    monkeypatch.setattr(embeddings, "_session", "sess")
-    monkeypatch.setattr(embeddings, "_tokenizer", "tok")
-    assert embeddings._load() == ("sess", "tok")
+def test_load_caches_per_model(monkeypatch):
+    monkeypatch.setattr(embeddings, "_loaded", {"all-MiniLM-L6-v2": ("sess", "tok")})
+    assert embeddings._load("all-MiniLM-L6-v2") == ("sess", "tok")
 
 
 def test_default_similarity_threshold():
-    assert embeddings.default_similarity_threshold(None) == 0.12
-    assert embeddings.default_similarity_threshold("bge-small-en-v1.5") == 0.25
-    assert embeddings.default_similarity_threshold("unknown") == 0.12
+    assert embeddings.default_similarity_threshold(None) == 0.60
+    assert embeddings.default_similarity_threshold("all-MiniLM-L6-v2") == 0.12
+    assert embeddings.default_similarity_threshold("unknown") == 0.60
 
 
 def test_embeddings_main_accepts_download_flag(monkeypatch, capsys, tmp_path):
-    monkeypatch.setattr(embeddings, "ensure_model", lambda: tmp_path)
+    monkeypatch.setattr(embeddings, "ensure_model", lambda model: tmp_path)
     monkeypatch.setattr(sys, "argv", ["guardians-download-models", "--download"])
     embeddings.main()
-    assert str(tmp_path) in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert str(tmp_path) in out and "granite-embedding-30m-english" in out
+
+
+def test_embeddings_main_follows_configured_model(monkeypatch, capsys, tmp_path):
+    asked = []
+    monkeypatch.setattr(embeddings, "configured_model", lambda: "all-MiniLM-L6-v2")
+    monkeypatch.setattr(embeddings, "ensure_model", lambda model: asked.append(model) or tmp_path)
+    monkeypatch.setattr(sys, "argv", ["guardians-download-models"])
+    embeddings.main()
+    assert asked == ["all-MiniLM-L6-v2"]
+
+
+class _Enc:
+    def __init__(self, ids, mask):
+        self.ids, self.attention_mask = ids, mask
+
+
+class _Tok:
+    def encode_batch(self, texts):
+        return [_Enc([1, 2, 0], [1, 1, 0]) for _ in texts]
+
+
+class _Input:
+    def __init__(self, name):
+        self.name = name
+
+
+class _Sess:
+    def __init__(self, names):
+        self.names, self.feeds = names, []
+
+    def get_inputs(self):
+        return [_Input(n) for n in self.names]
+
+    def run(self, _outputs, feed):
+        import numpy as np
+
+        self.feeds.append(feed)
+        # token 0 -> [3, 4], token 1 -> [0, 2], padding -> [100, 100]
+        return [np.array([[[3.0, 4.0], [0.0, 2.0], [100.0, 100.0]]])]
+
+
+@pytest.mark.parametrize(
+    "model, inputs, expected",
+    [
+        ("granite-embedding-30m-english", ["input_ids", "attention_mask"], [0.6, 0.8]),  # CLS token
+        ("all-MiniLM-L6-v2", ["input_ids", "attention_mask", "token_type_ids"], [0.4472136, 0.8944272]),  # mean of [3,4],[0,2] = [1.5,3]
+    ],
+)
+def test_embed_pools_per_model(monkeypatch, model, inputs, expected):
+    sess = _Sess(inputs)
+    monkeypatch.setattr(embeddings, "_loaded", {model: (sess, _Tok())})
+    vec = embeddings.embed(["hello"], model)
+    assert vec[0].tolist() == pytest.approx(expected)
+    assert ("token_type_ids" in sess.feeds[0]) == ("token_type_ids" in inputs)
+
+
+def test_configured_model_reads_config(monkeypatch):
+    import guardians_of_the_token.config as config
+
+    monkeypatch.setattr(config, "load_config", lambda: {"prompt_guard": {"embedding_model": "all-MiniLM-L6-v2"}})
+    assert embeddings.configured_model() == "all-MiniLM-L6-v2"
+    monkeypatch.setattr(config, "load_config", lambda: {"prompt_guard": {"embedding_model": "nope"}})
+    assert embeddings.configured_model() == "granite-embedding-30m-english"
+
+    def broken():
+        raise ValueError("bad config")
+
+    monkeypatch.setattr(config, "load_config", broken)
+    assert embeddings.configured_model() == "granite-embedding-30m-english"
 
 
 # ---------- events ----------

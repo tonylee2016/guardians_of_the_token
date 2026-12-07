@@ -147,7 +147,7 @@ more, and Claude's last few replies. Prompts of three words or fewer ("yes",
 🛡️ Guardians blocked this prompt before Claude processed it.
 
 Reason: this looks unrelated to the current large Claude session.
-Similarity: 0.07 (block threshold 0.12)
+Similarity: 0.41 (block threshold 0.60)
 Context: 412.6k / 1.0M tokens (41%)
 Estimated cost if sent: $1.2378
 
@@ -159,8 +159,19 @@ What you can do:
 Prompt hooks can only show text, so there are no buttons here. In the Claude
 app, **Edit prompt** puts your text back so you can add the prefix. You can
 also run `/got-unblock <your prompt>`.
-A small ONNX model (~22 MB) is fetched automatically on install; re-fetch it
-anytime with `guardians-download-models`.
+The topic check uses IBM's `granite-embedding-30m-english` (ONNX, ~121 MB),
+fetched on install; fetch it anytime with `guardians-download-models`. Until it's
+downloaded, GOT falls back to the older MiniLM model if that's on disk. To keep
+the smaller MiniLM (~23 MB, about three times as many wrong blocks), set
+`"embedding_model": "all-MiniLM-L6-v2"` under `prompt_guard`. The default
+threshold follows the model (granite 0.60, MiniLM 0.12), so if you set
+`very_low_similarity` yourself, set it for the model you use.
+
+If you installed before granite, `guardians update` asks once whether to
+switch. Yes downloads it and updates `~/.guardians.json`, and also removes a
+`very_low_similarity` set for MiniLM's scale. No keeps MiniLM. Switch anytime
+with `guardians update --switch-model`. With auto-update on, Claude is
+reminded once a day to tell you about it until you decide.
 
 ### 3. Cold-start resume (Claude Code)
 
@@ -202,7 +213,7 @@ normal git and package output.
 
 For names, places, and ID or account numbers, turn on the optional local PII
 model (`"ner_enabled": true`): `gravitee-io/bert-small-pii-detection`, 29 MB,
-Apache-2.0, run with onnxruntime like the prompt guard. It adds about 12 ms per
+Apache-2.0, run with onnxruntime like the prompt guard. It adds about 8 ms per
 1,000 characters and checks the first 20,000 characters of each prompt, file,
 or output (`ner_max_chars`). It catches names inside code, JSON, CSV and logs
 as well as in prose. Without it, GOT uses the rules alone. The model was picked
@@ -263,7 +274,7 @@ User config lives at `~/.guardians.json`; per-project overrides go in
   "prompt_guard": {
     "enabled": true,
     "block_context_pct": 0.30,
-    "very_low_similarity": 0.12,
+    "very_low_similarity": 0.60,
     "unblock_prefix": "GOT_UNBLOCK"
   },
   "project_state": {
@@ -365,9 +376,10 @@ Everything below is local unless it names a host.
   you run `guardians privacy scan --ner` or
   `python -m guardians_of_the_token.ner`. Redacted copies of files go to
   `~/.guardians/redacted/` (mode 0600).
-- **Prompt-guard model**: downloads a ~22 MB embedding model
-  (`Xenova/all-MiniLM-L6-v2`) from Hugging Face (`huggingface.co`) once, during
-  install, and runs it locally.
+- **Prompt-guard model**: downloads a ~121 MB embedding model
+  (`ibm-granite/granite-embedding-30m-english`, or `Xenova/all-MiniLM-L6-v2` if
+  you choose it) from Hugging Face (`huggingface.co`) once, during install, and
+  runs it locally.
 - **Updates**: off by default. `guardians update` checks `pypi.org` when you
   run it. If you set `"auto_update_enabled": true`, the session-start hook
   checks `pypi.org` at most once a day and upgrades within the same major
