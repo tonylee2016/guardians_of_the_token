@@ -237,3 +237,16 @@ def test_session_start_reports_update(monkeypatch):
     code, out = run_main(session_start, monkeypatch, {"source": "resume"})
     assert code == 0
     assert json.loads(out)["hookSpecificOutput"]["additionalContext"] == "Guardians updated to 9.9.9."
+
+
+def test_session_start_adds_model_notice(monkeypatch):
+    class Result:
+        status = "current"
+        message = ""
+
+    monkeypatch.setattr(session_start, "startup_auto_update", lambda **_: Result())
+    monkeypatch.setattr(session_start, "_model_notice", lambda: "model note")
+    monkeypatch.setattr(session_start, "_resume_piece", lambda payload: "")
+    code, out = run_main(session_start, monkeypatch, {"source": "startup"})
+    assert code == 0
+    assert json.loads(out)["hookSpecificOutput"]["additionalContext"] == "model note"

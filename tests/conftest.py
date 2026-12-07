@@ -51,3 +51,9 @@ def _no_claude_cli(monkeypatch):
 def _no_macos_menubar(monkeypatch):
     """Keep integration lists stable: the menu-bar app is only offered when a test opts in."""
     monkeypatch.setattr("guardians_of_the_token.macos_app.available", lambda: False)
+
+
+@pytest.fixture(autouse=True)
+def _no_model_upgrade_notice(monkeypatch):
+    """Session-start output must not depend on which models this machine has downloaded."""
+    monkeypatch.setattr("guardians_of_the_token.model_upgrade.startup_notice", lambda now=None: "")

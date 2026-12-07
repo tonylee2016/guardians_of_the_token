@@ -25,10 +25,13 @@ from guardians_of_the_token.claude.privacy_guard import evaluate_prompt as evalu
 from guardians_of_the_token.claude.privacy_guard import prompt_block_reason as privacy_block_reason
 from guardians_of_the_token.config import estimate_cost, load_config
 from guardians_of_the_token.embeddings import (
+    LEGACY_MODEL,
     EmbeddingUnavailable,
     default_similarity_threshold,
     embed_cached,
+    is_available,
 )
+from guardians_of_the_token.embeddings import _DEFAULT_MODEL as _EMBEDDING_DEFAULT
 from guardians_of_the_token.events import event_base_dir, log_event
 from guardians_of_the_token.pause import is_paused
 from guardians_of_the_token.state import maybe_capture_on_pressure
@@ -211,17 +214,22 @@ def evaluate(
     if not signals.anchor or signals.anchor_source == "none":
         return _allow("no-anchor", **base_extras)
 
-    model_name = settings.get("embedding_model") or None
+    model_name = settings.get("embedding_model") or _EMBEDDING_DEFAULT
+    # Installs from before granite became the default only have MiniLM on
+    # disk until `guardians-download-models` runs; keep guarding with it.
+    if not is_available(model_name) and is_available(LEGACY_MODEL):
+        model_name = LEGACY_MODEL
     threshold = settings.get("very_low_similarity")
     if threshold is None:
         threshold = default_similarity_threshold(model_name)
     threshold = float(threshold)
+    base_extras["embedding_model"] = model_name
 
     try:
         similarity = _centroid_similarity(
             signals.anchor_chunks or [signals.anchor],
             prompt,
-            model_name=model_name or "all-MiniLM-L6-v2",
+            model_name=model_name,
         )
     except EmbeddingUnavailable:
         return _allow("embedding-unavailable", **base_extras)

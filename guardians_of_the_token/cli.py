@@ -587,10 +587,11 @@ def _ensure_prompt_guard_model() -> None:
     isn't dominated by a one-time download. Best-effort: surface a hint but
     don't fail the install if it can't reach HuggingFace."""
     try:
-        from guardians_of_the_token.embeddings import ensure_model
+        from guardians_of_the_token.embeddings import configured_model, ensure_model
 
-        print(color("Fetching prompt-guard embedding model...", "blue", "bold"))
-        path = ensure_model()
+        model = configured_model()
+        print(color(f"Fetching prompt-guard embedding model ({model})...", "blue", "bold"))
+        path = ensure_model(model)
         print(color(f"OK Prompt-guard model ready in {path}", "green"))
     except Exception as exc:  # noqa: BLE001 — install must not hard-fail on network errors
         print(
@@ -1192,7 +1193,18 @@ def doctor():
 def update_cmd():
     parser = argparse.ArgumentParser(description="Check for and apply Guardians package updates.")
     parser.add_argument("--check", action="store_true", help="Only check for an update; do not install.")
+    parser.add_argument(
+        "--switch-model",
+        action="store_true",
+        help="Switch the prompt guard to the granite topic model (downloads ~121 MB) and update ~/.guardians.json.",
+    )
     args = parser.parse_args()
+
+    if args.switch_model:
+        from guardians_of_the_token.model_upgrade import main as switch_model
+
+        switch_model(["--yes"])
+        return
 
     from guardians_of_the_token.update import maybe_auto_update
 
@@ -1200,6 +1212,23 @@ def update_cmd():
     print(result.message)
     if result.status == "error":
         raise SystemExit(1)
+    _offer_model_upgrade(just_updated=result.status == "updated", interactive=False if args.check else None)
+
+
+def _offer_model_upgrade(*, just_updated: bool, interactive: Optional[bool]) -> None:
+    """Ask to move the prompt guard to the new topic model.
+
+    After a pip upgrade this process still holds the old code, so the newly
+    installed version runs the question in a child process."""
+    try:
+        if just_updated and interactive is not False:
+            subprocess.run([sys.executable, "-m", "guardians_of_the_token.model_upgrade"], check=False)
+            return
+        from guardians_of_the_token.model_upgrade import offer
+
+        offer(interactive=interactive)
+    except Exception as exc:  # noqa: BLE001 -- the update itself already succeeded
+        print(f"Could not check the prompt-guard model: {exc}")
 
 
 def pause_cmd():

@@ -112,11 +112,11 @@ def test_install_claude_skills_global_edge_cases(monkeypatch, tmp_path):
 
 
 def test_ensure_prompt_guard_model(monkeypatch, capsys, tmp_path):
-    monkeypatch.setattr("guardians_of_the_token.embeddings.ensure_model", lambda: tmp_path)
+    monkeypatch.setattr("guardians_of_the_token.embeddings.ensure_model", lambda model: tmp_path)
     real_ensure_model()
     assert f"Prompt-guard model ready in {tmp_path}" in capsys.readouterr().out
 
-    def offline():
+    def offline(model):
         raise OSError("no network")
 
     monkeypatch.setattr("guardians_of_the_token.embeddings.ensure_model", offline)

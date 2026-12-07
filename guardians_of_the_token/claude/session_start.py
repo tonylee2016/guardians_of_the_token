@@ -49,6 +49,15 @@ def _resume_piece(payload: dict) -> str:
         return ""
 
 
+def _model_notice() -> str:
+    try:
+        from guardians_of_the_token.model_upgrade import startup_notice
+
+        return startup_notice()
+    except Exception:
+        return ""
+
+
 def main() -> None:
     payload = _read_payload()
 
@@ -56,6 +65,9 @@ def main() -> None:
     result = startup_auto_update(client="claude_code")
     if result.status == "updated" and result.message:
         pieces.append(result.message)
+    notice = _model_notice()
+    if notice:
+        pieces.append(notice)
 
     resume = _resume_piece(payload)
     if resume:
