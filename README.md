@@ -414,6 +414,10 @@ These surfaces are optional and aimed at non-hook workflows:
 - **`guardians-mcp`** — MCP server giving Claude Desktop projects bounded file
   tools (`got_file_size`, `got_file_head`, `got_file_search`, …) and a preflight
   policy. Initialize a project with `guardians-project-init /path/to/project`.
+  It is listed on Glama, where you can browse its tools and quality score, and
+  try it in the browser with MCP Inspector before installing:
+
+  [![guardians-of-the-token MCP server](https://glama.ai/mcp/servers/@tonylee2016/guardians_of_the_token/badge)](https://glama.ai/mcp/servers/@tonylee2016/guardians_of_the_token)
 - **`guardians-proxy`** — minimal FastAPI proxy that estimates request size for
   Anthropic/OpenAI-style payloads before forwarding (experimental).
 - **`guardians-test-server`** — local fixture server for testing URL guards
