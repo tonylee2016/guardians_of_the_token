@@ -198,6 +198,8 @@ unless you ask.
 GOT checks what is about to go to the remote model for secrets and personal
 data, on your machine, before it is sent:
 
+![Privacy guard demo: cat .env output reaches Claude with each secret replaced by a GOT_REDACTED placeholder](assets/redaction-demo.gif)
+
 | Where | Default | Other options |
 | --- | --- | --- |
 | Your prompt (Claude Code) | block; resend with `GOT_UNBLOCK` to send as is | `log`, `off` |
