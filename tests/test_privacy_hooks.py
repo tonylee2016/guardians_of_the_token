@@ -88,7 +88,8 @@ def test_evaluate_read(tmp_path, secret_file):
     clean = tmp_path / "clean.txt"
     clean.write_text("nothing here")
     assert privacy_guard.evaluate_read(str(clean), config()) is None
-    decision = privacy_guard.evaluate_read(str(secret_file), config())
+    assert privacy_guard.evaluate_read(str(secret_file), config())["action"] == "redact"
+    decision = privacy_guard.evaluate_read(str(secret_file), config(read_action="ask"))
     assert decision["action"] == "ask" and decision["counts"] == {"aws_access_key": 1}
     reason, context = privacy_guard.read_ask_reason(str(secret_file), decision)
     assert ".env" in reason and AWS not in reason + context
@@ -129,6 +130,7 @@ def read_payload(path, tmp_path, mode="default"):
 
 
 def test_read_with_secret_asks(tmp_path, secret_file, monkeypatch):
+    set_privacy(tmp_path, monkeypatch, read_action="ask")
     code, out, _ = run_main(claude_guard, monkeypatch, read_payload(secret_file, tmp_path))
     decision = json.loads(out)["hookSpecificOutput"]
     assert code == 0 and decision["permissionDecision"] == "ask"
@@ -139,6 +141,7 @@ def test_read_with_secret_asks(tmp_path, secret_file, monkeypatch):
 
 
 def test_read_with_secret_blocks_without_prompt(tmp_path, secret_file, monkeypatch):
+    set_privacy(tmp_path, monkeypatch, read_action="ask")
     code, out, err = run_main(claude_guard, monkeypatch, read_payload(secret_file, tmp_path, "bypassPermissions"))
     assert code == 2 and out == ""
     assert "aws_access_key" in err and "touch " in err and AWS not in err
@@ -146,7 +149,7 @@ def test_read_with_secret_blocks_without_prompt(tmp_path, secret_file, monkeypat
 
 
 def test_read_redact_rewrites_path(tmp_path, secret_file, monkeypatch):
-    set_privacy(tmp_path, monkeypatch, read_action="redact")
+    # Redact is the default read_action.
     code, out, _ = run_main(claude_guard, monkeypatch, read_payload(secret_file, tmp_path))
     new_path = json.loads(out)["hookSpecificOutput"]["updatedInput"]["file_path"]
     assert new_path != str(secret_file) and AWS not in open(new_path).read()

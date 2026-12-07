@@ -201,7 +201,7 @@ data, on your machine, before it is sent:
 | Where | Default | Other options |
 | --- | --- | --- |
 | Your prompt (Claude Code) | block; resend with `GOT_UNBLOCK` to send as is | `log`, `off` |
-| `Read` of a file (Claude Code) | Yes/No prompt listing what it found | `block`, `redact` (Claude reads a redacted copy), `log`, `off` |
+| `Read` of a file (Claude Code) | Claude reads a copy with values replaced by `[GOT_REDACTED:<kind>#n]` | `ask` (Yes/No prompt listing what it found), `block`, `log`, `off` |
 | `Bash` output (Claude Code) | values replaced with `[GOT_REDACTED:<kind>#n]` | `log`, `off` |
 | Shell file dumps (Codex CLI) | denied | `log`, `off` |
 
@@ -221,6 +221,11 @@ Apache-2.0, run with onnxruntime like the prompt guard. It adds about 8 ms per
 or output (`ner_max_chars`). It catches names inside code, JSON, CSV and logs
 as well as in prose. Without it, GOT uses the rules alone. The model was picked
 against five others with `bench/pii_model_eval.py`.
+
+A redacted read points Claude at a copy in `~/.guardians/redacted/` (mode
+0600), so Claude sees the file's shape but not the values. If you want Claude
+to edit a file like `.env` itself, set `"read_action": "ask"` or add the path
+to `ignore_paths`.
 
 Hooks cannot rewrite a prompt, only block it, so prompts are blocked rather
 than redacted. Events record only the kind and count of what was found, never
@@ -288,7 +293,7 @@ User config lives at `~/.guardians.json`; per-project overrides go in
   "privacy_guard": {
     "enabled": true,
     "prompt_action": "block",
-    "read_action": "ask",
+    "read_action": "redact",
     "bash_action": "redact",
     "ner_enabled": false,
     "allow_patterns": ["^sk_test_"],

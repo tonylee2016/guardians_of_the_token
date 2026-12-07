@@ -6,7 +6,7 @@
 
 - **Local privacy guard** (#20). Scans what is about to reach the remote model, on your machine:
   - Prompts with secrets are blocked; `GOT_UNBLOCK` sends them anyway.
-  - File reads ask Yes/No by default (configurable: block, redact, log, off).
+  - Files Claude reads are redacted by default: Claude gets a copy with values replaced by `[GOT_REDACTED:<kind>#n]` (configurable: ask, block, log, off).
   - Secrets in Bash output are replaced with `[GOT_REDACTED:<kind>#n]`.
   - Codex shell commands that dump secret files are denied.
   - Detects cloud/API keys, private keys, JWTs, bearer tokens, URL passwords, high-entropy secrets, card numbers, SSNs and dates of birth.
