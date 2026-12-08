@@ -1,0 +1,24 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tonylee2016/guardians-of-the-token",
+  "title": "Guardians of the Token",
+  "description": "Size a file or URL before reading it, then read only the head, tail, a search or a summary.",
+  "repository": {
+    "url": "https://github.com/tonylee2016/guardians_of_the_token",
+    "source": "github"
+  },
+  "websiteUrl": "https://guardians-of-the-token.pages.dev",
+  "version": "1.6.2",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "guardians-of-the-token",
+      "version": "1.6.2",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
