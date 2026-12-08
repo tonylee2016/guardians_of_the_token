@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.6.1
 
 ### Changed
+
+- **Shorter README** (#28). What GOT does, install, the four guards and everyday commands; reference detail moved unchanged to `docs/` (guards, configuration, what GOT sends, advanced). Links and images use full URLs, so they work on PyPI and Glama too. Adds a redaction demo GIF (#26) and the MCP server's Glama badge (#25).
 
 - **Telemetry tells installs, upgrades and reinstalls apart** (opt-in only). `got_install` now carries `install_kind` (`new`, `upgrade` or `reinstall`) and, for upgrades, `from_version`. GOT keeps the last installed version in `~/.guardians/install_state.json`; `guardians update` updates it so the next installer run isn't counted twice. Count distinct installs with `install_kind = new`.
 
