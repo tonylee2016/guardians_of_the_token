@@ -28,6 +28,7 @@ def _isolate_user_state(monkeypatch, tmp_path_factory):
     monkeypatch.delenv("APPDATA", raising=False)
     monkeypatch.setattr("guardians_of_the_token.config.USER_CONFIG", home / ".guardians.json")
     monkeypatch.setattr("guardians_of_the_token.telemetry.TELEMETRY_ID", home / ".guardians" / "telemetry_id")
+    monkeypatch.setattr("guardians_of_the_token.telemetry.INSTALL_STATE", home / ".guardians" / "install_state.json")
     return home
 
 

@@ -344,3 +344,14 @@ def test_main_dispatches_dashboard(monkeypatch):
     argv(monkeypatch, "dashboard", "--port", "1234")
     cli.main()
     assert seen == [["guardians dashboard", "--port", "1234"]]
+
+
+def test_configure_user_telemetry_reports_the_install_kind(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        "guardians_of_the_token.telemetry.capture_install",
+        lambda *, kind, from_version, config: sent.append((kind, from_version)),
+    )
+    cli.configure_user_telemetry(True)
+    cli.configure_user_telemetry(True)
+    assert sent == [("new", None), ("reinstall", None)]

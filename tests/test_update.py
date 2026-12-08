@@ -79,6 +79,10 @@ def test_maybe_auto_update_runs_pip_when_enabled(tmp_path, monkeypatch):
 
     assert result.status == "updated"
     assert called == [True]
+    # Recorded, so a later guardians-install run isn't counted as this upgrade again.
+    from guardians_of_the_token import telemetry
+
+    assert json.loads(telemetry.INSTALL_STATE.read_text()) == {"version": "1.1.2"}
 
 
 def test_startup_auto_update_fails_open(monkeypatch):

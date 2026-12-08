@@ -164,6 +164,7 @@ def maybe_auto_update(*, force: bool = False, notify_only: bool = False) -> Upda
 
     _mark_checked(config, latest=latest)
     if result.returncode == 0:
+        _record_installed(latest)
         _report_upgrade(current, latest, trigger="manual" if force else "auto", config=config)
         return UpdateResult("updated", current, latest, f"Guardians updated: {current} -> {latest}.")
 
@@ -171,6 +172,13 @@ def maybe_auto_update(*, force: bool = False, notify_only: bool = False) -> Upda
     config["last_update_error"] = message
     _write_user_config(config)
     return UpdateResult("error", current, latest, f"Guardians auto-update failed: {message}")
+
+
+def _record_installed(version: str) -> None:
+    """So a later guardians-install run isn't counted as this upgrade again."""
+    from guardians_of_the_token.telemetry import record_installed_version
+
+    record_installed_version(version)
 
 
 def _report_upgrade(current: str, latest: str, *, trigger: str, config: dict[str, Any]) -> None:
