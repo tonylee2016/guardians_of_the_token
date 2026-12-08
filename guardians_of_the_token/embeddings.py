@@ -103,6 +103,14 @@ def model_dir(model_name: str = _DEFAULT_MODEL) -> Path:
     return _MODELS_DIR / spec.subdir if spec.subdir else _MODELS_DIR
 
 
+def runtime_available() -> bool:
+    """True when onnxruntime can be imported. It has no build for every Python
+    version (none yet for 3.15), so it is not installed there."""
+    import importlib.util
+
+    return importlib.util.find_spec("onnxruntime") is not None
+
+
 def is_available(model_name: str = _DEFAULT_MODEL) -> bool:
     try:
         d = model_dir(model_name)

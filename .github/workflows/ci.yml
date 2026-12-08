@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.12"]
+        python-version: ["3.10", "3.12", "3.15"]
 
     steps:
       - name: Checkout
@@ -23,6 +23,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+          allow-prereleases: true
           cache: pip
 
       - name: Install package
@@ -31,8 +32,15 @@ jobs:
       - name: Fetch prompt-guard embedding model
         run: guardians-download-models
 
+      # onnxruntime has no Python 3.15 build yet, so the real-model test is
+      # skipped there and the 100% coverage gate runs on 3.10 and 3.12 only.
       - name: Run tests with coverage (must stay at 100%)
+        if: matrix.python-version != '3.15'
         run: python -m pytest --cov
+
+      - name: Run tests without onnxruntime (Python 3.15)
+        if: matrix.python-version == '3.15'
+        run: python -m pytest
 
       - name: Smoke test console scripts
         run: |
