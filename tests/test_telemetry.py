@@ -74,6 +74,7 @@ def test_capture_install_sends_single_anonymous_install_event(monkeypatch):
     monkeypatch.setenv("GUARDIANS_TELEMETRY", "1")
     monkeypatch.setenv("GUARDIANS_TELEMETRY_API_KEY", "phc_test")
     monkeypatch.setenv("GUARDIANS_TELEMETRY_ID", "anon-test")
+    monkeypatch.delenv("GUARDIANS_TELEMETRY_HOST")  # check the real default host; urlopen is faked
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
 
     telemetry.capture_install()

@@ -32,6 +32,17 @@ def _isolate_user_state(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_telemetry(monkeypatch):
+    """Tests that opt in to telemetry must never reach PostHog.
+
+    An environment variable (not a monkeypatch) so hooks that tests run as
+    subprocesses inherit it too. Port 9 (discard) on localhost refuses the
+    connection, and telemetry swallows send errors.
+    """
+    monkeypatch.setenv("GUARDIANS_TELEMETRY_HOST", "http://127.0.0.1:9")
+
+
+@pytest.fixture(autouse=True)
 def _no_pypi_network(monkeypatch):
     """Update checks must never reach pypi.org from the test suite."""
 
