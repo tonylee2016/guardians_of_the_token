@@ -36,8 +36,8 @@ Everything below is local unless it names a host.
   "active" ping (version, OS, which client, guard on/off settings) and a hook
   crash report (hook name and error type only), to PostHog
   (`us.i.posthog.com`). It never sends paths, prompts, content, commands, or
-  token counts. To tell those apart, GOT keeps the version it last
-  installed in `~/.guardians/install_state.json`, whether or not telemetry is on.
+  token counts. To tell a new install from an upgrade or reinstall, GOT
+  keeps the version it last installed in `~/.guardians/install_state.json`, whether or not telemetry is on.
 - **macOS menu-bar app** (only if you pick it): compiled on your Mac with
   `swiftc`, ad-hoc signed, installed to `~/Applications`, and added as a login
   item. It reads GOT's local status and sends nothing.
