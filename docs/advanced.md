@@ -90,7 +90,8 @@ guardians update --check  # check only
 ## Telemetry
 
 Telemetry is **off by default**. If you opt in, GOT sends an anonymous
-install event (install ID, version, Python version, OS, CI flag), plus an upgrade
+install event (install ID, version, Python version, OS, CI flag, and whether it is a new
+install, an upgrade or a reinstall), plus an upgrade
 event (old and new version) after each successful update, a once-a-day "active"
 ping (version, OS, which client, guard on/off settings) and a hook crash report
 (hook name and error type, never the message) — never paths, prompts,

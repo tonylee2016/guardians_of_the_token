@@ -30,12 +30,14 @@ Everything below is local unless it names a host.
   checks `pypi.org` at most once a day and upgrades within the same major
   version.
 - **Telemetry**: off by default. If you opt in, it sends one anonymous install
-  event (install ID, version, Python version, OS, CI flag), plus an upgrade
+  event (install ID, version, Python version, OS, CI flag, and whether it is
+  a new install, an upgrade or a reinstall), plus an upgrade
   event (old and new version) after each successful update, a once-a-day
   "active" ping (version, OS, which client, guard on/off settings) and a hook
   crash report (hook name and error type only), to PostHog
   (`us.i.posthog.com`). It never sends paths, prompts, content, commands, or
-  token counts.
+  token counts. To tell a new install from an upgrade or reinstall, GOT
+  keeps the version it last installed in `~/.guardians/install_state.json`, whether or not telemetry is on.
 - **macOS menu-bar app** (only if you pick it): compiled on your Mac with
   `swiftc`, ad-hoc signed, installed to `~/Applications`, and added as a login
   item. It reads GOT's local status and sends nothing.

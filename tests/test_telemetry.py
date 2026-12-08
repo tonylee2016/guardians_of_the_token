@@ -248,3 +248,38 @@ def test_first_today_is_false_when_state_cannot_be_written(monkeypatch, tmp_path
     monkeypatch.setattr(telemetry, "TELEMETRY_STATE", blocker / "telemetry_state.json")
 
     assert telemetry._first_today("active:codex") is False
+
+
+def test_note_install_tells_new_upgrade_and_reinstall_apart(monkeypatch):
+    monkeypatch.setattr(telemetry, "__version__", "2.0.0")
+    assert telemetry.note_install() == ("new", None)
+    assert telemetry.note_install() == ("reinstall", None)
+    telemetry.record_installed_version("1.9.0")
+    assert telemetry.note_install() == ("upgrade", "1.9.0")
+    assert json.loads(telemetry.INSTALL_STATE.read_text()) == {"version": "2.0.0"}
+
+
+def test_note_install_counts_installs_from_before_the_record_as_reinstalls():
+    assert telemetry.note_install(installed_before=True) == ("reinstall", None)
+    telemetry.INSTALL_STATE.unlink()
+    telemetry.TELEMETRY_ID.parent.mkdir(parents=True, exist_ok=True)
+    telemetry.TELEMETRY_ID.write_text("anon\n")
+    assert telemetry.note_install() == ("reinstall", None)
+
+
+def test_install_state_errors_are_ignored(monkeypatch, tmp_path):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("")
+    monkeypatch.setattr(telemetry, "INSTALL_STATE", blocker / "sub" / "install_state.json")
+    telemetry.record_installed_version("1.0.0")  # cannot create the folder: no error
+    assert telemetry.note_install() == ("new", None)
+
+
+def test_capture_install_sends_kind_and_from_version(monkeypatch):
+    sent = []
+    monkeypatch.setattr(telemetry, "_capture", lambda event, properties, config=None: sent.append((event, properties)))
+    telemetry.capture_install(kind="upgrade", from_version="1.5.1")
+    telemetry.capture_install(kind="new")
+    assert sent[0][0] == "got_install"
+    assert sent[0][1]["install_kind"] == "upgrade" and sent[0][1]["from_version"] == "1.5.1"
+    assert sent[1][1]["install_kind"] == "new" and "from_version" not in sent[1][1]

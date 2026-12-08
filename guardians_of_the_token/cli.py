@@ -907,6 +907,9 @@ def select_clients_tty(options: list[str], integrations: list[str]) -> list[str]
 
 def configure_user_telemetry(enabled: bool) -> None:
     user_config = Path("~/.guardians.json").expanduser()
+    from guardians_of_the_token.telemetry import capture_install, note_install
+
+    kind, from_version = note_install(installed_before=user_config.exists())
     existing: dict[str, Any] = {}
     if user_config.exists():
         try:
@@ -919,9 +922,7 @@ def configure_user_telemetry(enabled: bool) -> None:
     user_config.parent.mkdir(parents=True, exist_ok=True)
     user_config.write_text(json.dumps(existing, indent=2, sort_keys=True) + "\n")
     if enabled:
-        from guardians_of_the_token.telemetry import capture_install
-
-        capture_install(config=existing)
+        capture_install(kind=kind, from_version=from_version, config=existing)
 
 
 def configure_user_auto_update(enabled: bool) -> None:

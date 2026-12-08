@@ -13,6 +13,10 @@ from guardians_of_the_token import __version__
 
 TELEMETRY_ID = Path("~/.guardians/telemetry_id").expanduser()
 TELEMETRY_STATE = Path("~/.guardians/telemetry_state.json").expanduser()
+# The GOT version last installed on this machine. Written on every
+# guardians-install run and after `guardians update`, whether or not
+# telemetry is on, so a later install can tell new, upgrade and reinstall apart.
+INSTALL_STATE = Path("~/.guardians/install_state.json").expanduser()
 DEFAULT_TIMEOUT = 1.0
 
 def telemetry_enabled(config: Optional[dict[str, Any]] = None) -> bool:
@@ -91,8 +95,50 @@ def install_properties() -> dict[str, Any]:
     }
 
 
-def capture_install(*, config: Optional[dict[str, Any]] = None) -> None:
-    _capture("got_install", install_properties(), config=config)
+def note_install(*, installed_before: bool = False) -> tuple[str, Optional[str]]:
+    """Record this version as installed and say what kind of install it is.
+
+    Returns ``(kind, from_version)``. ``kind`` is ``"new"`` for a machine with
+    no earlier GOT install, ``"upgrade"`` when the recorded version differs, and
+    ``"reinstall"`` otherwise. ``installed_before`` marks installs that predate
+    the record (an existing user config); their earlier version is unknown.
+    """
+    previous = _installed_version()
+    if previous is None:
+        known = installed_before or TELEMETRY_ID.exists()
+        kind, from_version = ("reinstall" if known else "new"), None
+    elif previous != __version__:
+        kind, from_version = "upgrade", previous
+    else:
+        kind, from_version = "reinstall", None
+    record_installed_version(__version__)
+    return kind, from_version
+
+
+def record_installed_version(version: str) -> None:
+    try:
+        INSTALL_STATE.parent.mkdir(parents=True, exist_ok=True)
+        INSTALL_STATE.write_text(json.dumps({"version": version}) + "\n")
+    except Exception:
+        return
+
+
+def _installed_version() -> Optional[str]:
+    try:
+        return str(json.loads(INSTALL_STATE.read_text())["version"])
+    except Exception:
+        return None
+
+
+def capture_install(
+    *, kind: str = "new", from_version: Optional[str] = None, config: Optional[dict[str, Any]] = None
+) -> None:
+    """Send ``got_install`` (opt-in only). ``kind`` is new, upgrade or reinstall;
+    count distinct installs with ``install_kind = new``."""
+    properties = {**install_properties(), "install_kind": kind}
+    if from_version:
+        properties["from_version"] = from_version
+    _capture("got_install", properties, config=config)
 
 
 def capture_upgrade(from_version: str, to_version: str, *, trigger: str, config: Optional[dict[str, Any]] = None) -> None:
