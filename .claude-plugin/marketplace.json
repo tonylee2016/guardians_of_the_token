@@ -11,7 +11,7 @@
       "name": "guardians-of-the-token",
       "source": "./",
       "description": "Asks before a Read or WebFetch would flood the context window, caps oversized Bash output, holds off-topic prompts in large sessions, saves a resume snapshot before compaction, and redacts secrets from files and command output before they reach the model. Runs locally.",
-      "version": "1.6.1",
+      "version": "1.6.2",
       "category": "productivity",
       "keywords": ["context", "tokens", "guard", "hooks", "token-budget", "privacy", "secrets", "redaction"]
     }
