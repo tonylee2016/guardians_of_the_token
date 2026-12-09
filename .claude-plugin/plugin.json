@@ -1,6 +1,6 @@
 {
   "name": "guardians-of-the-token",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "Guards your Claude Code context window and your secrets, locally. Asks before a large file read or web fetch, caps oversized command output, holds off-topic prompts in long sessions, saves a resume snapshot before compaction, and redacts API keys, passwords, and other secrets from files and command output before they reach the model.",
   "author": {
     "name": "Tony Li",
