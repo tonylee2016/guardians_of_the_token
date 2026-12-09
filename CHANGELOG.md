@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Official MCP Registry listing.** `server.json` describes the MCP size tools for the registry, and the README carries the `mcp-name` line the registry uses to confirm the PyPI package. A `guardians-of-the-token` command (same as `guardians-mcp`) lets `uvx guardians-of-the-token` start the MCP server.
+
 ## 1.6.1
 
 ### Changed
