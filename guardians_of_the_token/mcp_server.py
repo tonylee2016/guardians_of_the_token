@@ -437,17 +437,52 @@ def got_file_chunk_summary(args: dict) -> str:
     )
 
 
+_PATH_PROP = {"type": "string", "description": "Local file path. ~ is expanded; relative paths resolve against the server's working directory."}
+_CONTEXT_WINDOW_PROP = {
+    "type": "integer",
+    "minimum": 1,
+    "description": (
+        "Model context window in tokens, used to grade risk. Defaults to context_window "
+        f"in .guardians.toml, else {DEFAULT_CONTEXT_WINDOW:,}."
+    ),
+}
+_WARN_PCT_PROP = {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 100,
+    "description": (
+        "Percent of the context window at which risk becomes warning. Defaults to "
+        "warn_threshold_pct in .guardians.toml, else 20. Critical starts at 90%."
+    ),
+}
+
 TOOLS = {
     "got_project_init": {
-        "description": "Initialize .got storage and write GUARDIANS_PROJECT_POLICY.md for a Claude Project.",
+        "description": (
+            "One-time setup that writes files into a project folder: creates .got/ storage "
+            "and .got/GUARDIANS_PROJECT_POLICY.md, adds or refreshes the Guardians policy "
+            "block in CLAUDE.md (between guardians-of-the-token markers, other content kept), "
+            "and creates .guardians.toml with default thresholds if it does not exist. "
+            "Returns the paths written and the policy text. To only read the policy "
+            "without writing anything, use got_project_policy."
+        ),
         "schema": {
             "type": "object",
-            "properties": {"path": {"type": "string", "description": "Project folder path. Defaults to current directory."}},
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Project folder (or a file inside it). Defaults to the server's working directory.",
+                },
+            },
         },
         "handler": got_project_init,
     },
     "got_project_policy": {
-        "description": "Return project instructions that make Claude call Guardians before reading local files.",
+        "description": (
+            "Read-only: return the Guardians policy text (when to preflight files and URLs, "
+            "and how to handle warning/critical results) so you can follow it or paste it "
+            "into project instructions. Writes nothing; use got_project_init to install it."
+        ),
         "schema": {"type": "object", "properties": {}},
         "handler": lambda args: project_policy_text(),
     },
@@ -460,9 +495,9 @@ TOOLS = {
         "schema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string"},
-                "context_window": {"type": "integer"},
-                "warn_threshold_pct": {"type": "integer"},
+                "path": _PATH_PROP,
+                "context_window": _CONTEXT_WINDOW_PROP,
+                "warn_threshold_pct": _WARN_PCT_PROP,
             },
             "required": ["path"],
         },
@@ -477,10 +512,16 @@ TOOLS = {
         "schema": {
             "type": "object",
             "properties": {
-                "url": {"type": "string"},
-                "context_window": {"type": "integer"},
-                "warn_threshold_pct": {"type": "integer"},
-                "project_path": {"type": "string"},
+                "url": {"type": "string", "description": "http(s) URL to check. The body is not downloaded."},
+                "context_window": _CONTEXT_WINDOW_PROP,
+                "warn_threshold_pct": _WARN_PCT_PROP,
+                "project_path": {
+                    "type": "string",
+                    "description": (
+                        "Project folder whose .guardians.toml and .got/ cache to use. "
+                        "Defaults to the server's working directory."
+                    ),
+                },
             },
             "required": ["url"],
         },
@@ -489,11 +530,20 @@ TOOLS = {
     "got_file_head": {
         "description": (
             "For warning/critical sources only after the user chooses inspect beginning: "
-            "return the first N lines with line numbers."
+            "return the first N lines, each prefixed with its 1-based line number and a tab."
         ),
         "schema": {
             "type": "object",
-            "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}},
+            "properties": {
+                "path": _PATH_PROP,
+                "lines": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MAX_LINES,
+                    "default": 100,
+                    "description": f"Number of lines from the start. Default 100, capped at {MAX_LINES}.",
+                },
+            },
             "required": ["path"],
         },
         "handler": got_file_head,
@@ -501,26 +551,43 @@ TOOLS = {
     "got_file_tail": {
         "description": (
             "For warning/critical sources only after the user chooses inspect end: "
-            "return the last N lines with line numbers."
+            "return the last N lines, each prefixed with its 1-based line number and a tab."
         ),
         "schema": {
             "type": "object",
-            "properties": {"path": {"type": "string"}, "lines": {"type": "integer"}},
+            "properties": {
+                "path": _PATH_PROP,
+                "lines": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MAX_LINES,
+                    "default": 100,
+                    "description": f"Number of lines from the end. Default 100, capped at {MAX_LINES}.",
+                },
+            },
             "required": ["path"],
         },
         "handler": got_file_tail,
     },
     "got_file_search": {
         "description": (
-            "For warning/critical sources only after the user chooses search: "
-            "return bounded matching lines with line numbers."
+            "For warning/critical sources only after the user chooses search: return lines "
+            "containing the query (case-insensitive substring, not regex), each prefixed with "
+            "its 1-based line number and a tab, stopping at max_matches. Returns 'No matches.' "
+            "if none."
         ),
         "schema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string"},
-                "query": {"type": "string"},
-                "max_matches": {"type": "integer"},
+                "path": _PATH_PROP,
+                "query": {"type": "string", "minLength": 1, "description": "Plain text to find; matched case-insensitively."},
+                "max_matches": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MAX_MATCHES,
+                    "default": 20,
+                    "description": f"Stop after this many matching lines. Default 20, capped at {MAX_MATCHES}.",
+                },
             },
             "required": ["path", "query"],
         },
@@ -529,14 +596,27 @@ TOOLS = {
     "got_file_chunk_summary": {
         "description": (
             "For warning/critical sources only after the user chooses bounded summary: "
-            "return a bounded chunk with metadata so Claude can summarize only that section."
+            "return one contiguous range of lines with a header (line range, line count, "
+            "token estimate) so you can summarize only that section. Call again with a "
+            "later start_line to page through the file."
         ),
         "schema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string"},
-                "start_line": {"type": "integer"},
-                "line_count": {"type": "integer"},
+                "path": _PATH_PROP,
+                "start_line": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 1,
+                    "description": "First line to include, 1-based. Default 1.",
+                },
+                "line_count": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": CHUNK_SUMMARY_MAX_LINES,
+                    "default": 100,
+                    "description": f"Lines to include. Default 100, capped at {CHUNK_SUMMARY_MAX_LINES:,}.",
+                },
             },
             "required": ["path"],
         },
