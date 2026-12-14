@@ -8,6 +8,7 @@ import re
 import shlex
 import socket
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -206,9 +207,14 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-def wait_for_port(port: int, timeout: float = 30) -> None:
-    deadline = time.time() + timeout
-    while time.time() < deadline:
+# HTTPServer's getfqdn() can take ~35s before listen() on macOS runners.
+# https://github.com/actions/runner-images/issues/14409
+_SERVER_TIMEOUT = 60 if sys.platform == "darwin" else 30
+
+
+def wait_for_port(port: int, timeout: float = _SERVER_TIMEOUT) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.5):
                 return
