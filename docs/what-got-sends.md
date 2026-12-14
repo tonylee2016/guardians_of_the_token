@@ -25,14 +25,15 @@ Everything below is local unless it names a host.
   (`ibm-granite/granite-embedding-30m-english`, or `Xenova/all-MiniLM-L6-v2` if
   you choose it) from Hugging Face (`huggingface.co`) once, during install, and
   runs it locally.
-- **Updates**: off by default. `guardians update` checks `pypi.org` when you
-  run it. If you set `"auto_update_enabled": true`, the session-start hook
-  checks `pypi.org` at most once a day and upgrades within the same major
-  version.
+- **Updates**: on by default. The session-start hook checks `pypi.org` at
+  most once a day and upgrades within the same major version. Turn it off with
+  `"auto_update_enabled": false` in `~/.guardians.json` (or untick "Automatic
+  updates" in the installer); `guardians update` still checks when you run it.
 - **Telemetry**: off by default. If you opt in, it sends one anonymous install
   event (install ID, version, Python version, OS, CI flag, and whether it is
   a new install, an upgrade or a reinstall), plus an upgrade
-  event (old and new version) after each successful update, a once-a-day
+  event (old and new version) after each successful update, or the first
+  time a newer version runs after you upgraded it some other way (`pip`, `uv`), a once-a-day
   "active" ping (version, OS, which client, guard on/off settings) and a hook
   crash report (hook name and error type only), to PostHog
   (`us.i.posthog.com`). It never sends paths, prompts, content, commands, or

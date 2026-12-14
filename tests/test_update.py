@@ -222,3 +222,64 @@ def test_report_helpers_swallow_telemetry_errors(monkeypatch):
 
     update._report_upgrade("1.5.0", "1.5.1", trigger="auto", config={})
     update._report_active("codex")
+
+
+def test_auto_update_is_on_without_a_user_setting(tmp_path, monkeypatch):
+    config_path = tmp_path / ".guardians.json"
+    monkeypatch.setattr(update, "user_config_path", lambda: config_path)
+    monkeypatch.setattr(update, "current_version", lambda: "1.1.1")
+    monkeypatch.setattr(update, "latest_pypi_version", lambda: "1.1.2")
+
+    class Result:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(update, "run_pip_upgrade", lambda: Result())
+    monkeypatch.setattr(update, "_report_upgrade", lambda *a, **k: None)
+
+    assert update.maybe_auto_update().status == "updated"
+
+
+def _detected(monkeypatch, recorded, running):
+    from guardians_of_the_token import telemetry
+
+    if recorded is not None:
+        telemetry.record_installed_version(recorded)
+    monkeypatch.setattr(update, "current_version", lambda: running)
+    reported = []
+    monkeypatch.setattr(update, "_report_upgrade", lambda old, new, *, trigger, config: reported.append((old, new, trigger)))
+    update._report_detected_upgrade()
+    return reported, telemetry._installed_version()
+
+
+def test_detected_upgrade_reports_once_when_a_newer_version_first_runs(monkeypatch):
+    reported, recorded = _detected(monkeypatch, "1.6.0", "1.6.2")
+    assert reported == [("1.6.0", "1.6.2", "detected")]
+    assert recorded == "1.6.2"
+    update._report_detected_upgrade()
+    assert reported == [("1.6.0", "1.6.2", "detected")]
+
+
+def test_detected_upgrade_without_a_record_only_records(monkeypatch):
+    assert _detected(monkeypatch, None, "1.6.2") == ([], "1.6.2")
+
+
+def test_detected_upgrade_ignores_an_old_process_after_its_own_upgrade(monkeypatch):
+    assert _detected(monkeypatch, "1.6.3", "1.6.2") == ([], "1.6.3")
+
+
+def test_detected_upgrade_is_fail_open(monkeypatch):
+    def boom():
+        raise OSError("disk")
+
+    monkeypatch.setattr(update, "current_version", boom)
+    update._report_detected_upgrade()
+
+
+def test_startup_checks_for_a_detected_upgrade(monkeypatch):
+    calls = []
+    monkeypatch.setattr(update, "_report_detected_upgrade", lambda: calls.append(True))
+    monkeypatch.setattr(update, "maybe_auto_update", lambda: update.UpdateResult("current", "1.0.0"))
+    update.startup_auto_update()
+    assert calls == [True]

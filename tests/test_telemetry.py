@@ -53,7 +53,7 @@ def test_is_ci_ignores_falsey_values(monkeypatch):
     assert telemetry.is_ci() is False
 
 
-def test_capture_install_sends_single_anonymous_install_event(monkeypatch):
+def test_capture_install_sends_single_anonymous_install_event(monkeypatch, allow_telemetry_send):
     calls = []
 
     def fake_urlopen(request, timeout):
@@ -98,7 +98,7 @@ def test_capture_install_sends_single_anonymous_install_event(monkeypatch):
     assert "target" not in body["properties"]
 
 
-def test_capture_upgrade_sends_versions_and_trigger(monkeypatch):
+def test_capture_upgrade_sends_versions_and_trigger(monkeypatch, allow_telemetry_send):
     bodies = []
 
     class Response:
@@ -155,7 +155,7 @@ def _capture_bodies(monkeypatch, tmp_path):
     return bodies
 
 
-def test_capture_active_sends_once_per_day_per_client(monkeypatch, tmp_path):
+def test_capture_active_sends_once_per_day_per_client(monkeypatch, tmp_path, allow_telemetry_send):
     bodies = _capture_bodies(monkeypatch, tmp_path)
     config = {"auto_update_enabled": True, "prompt_guard": {"enabled": False}}
 
@@ -182,7 +182,7 @@ def test_capture_active_sends_nothing_when_disabled(monkeypatch, tmp_path):
     assert not (tmp_path / "telemetry_state.json").exists()
 
 
-def test_run_hook_reports_error_type_only_and_reraises(monkeypatch, tmp_path):
+def test_run_hook_reports_error_type_only_and_reraises(monkeypatch, tmp_path, allow_telemetry_send):
     import pytest
 
     bodies = _capture_bodies(monkeypatch, tmp_path)
@@ -283,3 +283,15 @@ def test_capture_install_sends_kind_and_from_version(monkeypatch):
     assert sent[0][0] == "got_install"
     assert sent[0][1]["install_kind"] == "upgrade" and sent[0][1]["from_version"] == "1.5.1"
     assert sent[1][1]["install_kind"] == "new" and "from_version" not in sent[1][1]
+
+
+def test_capture_sends_nothing_under_pytest(monkeypatch):
+    calls = []
+    monkeypatch.setenv("GUARDIANS_TELEMETRY", "1")
+    monkeypatch.setenv("GUARDIANS_TELEMETRY_API_KEY", "phc_test")
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: calls.append(a))
+
+    assert telemetry._under_test() is True
+    telemetry.capture_install()
+
+    assert calls == []

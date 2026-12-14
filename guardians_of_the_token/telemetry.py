@@ -226,8 +226,15 @@ def _first_today(key: str) -> bool:
     return True
 
 
+def _under_test() -> bool:
+    """True inside a pytest run, including hook subprocesses it starts, which
+    inherit ``PYTEST_CURRENT_TEST``. Guards every branch that carries this
+    code, whatever its tests set up."""
+    return "PYTEST_CURRENT_TEST" in os.environ
+
+
 def _capture(event: str, properties: dict[str, Any], *, config: Optional[dict[str, Any]] = None) -> None:
-    if not telemetry_enabled(config):
+    if _under_test() or not telemetry_enabled(config):
         return
     api_key = telemetry_api_key(config)
     if not api_key:

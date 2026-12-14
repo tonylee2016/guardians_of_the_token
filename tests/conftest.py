@@ -43,6 +43,13 @@ def _no_real_telemetry(monkeypatch):
     monkeypatch.setenv("GUARDIANS_TELEMETRY_HOST", "http://127.0.0.1:9")
 
 
+@pytest.fixture
+def allow_telemetry_send(monkeypatch):
+    """Lift the in-code pytest block for a test that fakes ``urlopen`` to check
+    what would be sent."""
+    monkeypatch.setattr("guardians_of_the_token.telemetry._under_test", lambda: False)
+
+
 @pytest.fixture(autouse=True)
 def _no_pypi_network(monkeypatch):
     """Update checks must never reach pypi.org from the test suite."""
