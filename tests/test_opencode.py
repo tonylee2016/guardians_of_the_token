@@ -157,6 +157,12 @@ def test_install_opencode_fresh_config():
     assert (cli.OPENCODE_PLUGIN_DIR / "src" / "index.ts").exists()
 
 
+def test_opencode_plugin_version_matches_package():
+    from guardians_of_the_token import __version__
+
+    manifest = json.loads((cli.OPENCODE_PLUGIN_DIR / "package.json").read_text())
+    assert manifest["version"] == __version__
+
 def test_install_opencode_merges_jsonc_and_replaces_old_entry():
     config_dir = Path.home() / ".config" / "opencode"
     config_dir.mkdir(parents=True)
