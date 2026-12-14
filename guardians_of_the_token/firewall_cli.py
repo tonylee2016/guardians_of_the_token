@@ -49,15 +49,7 @@ def set_user_setting(key: str, value: Any) -> None:
 
 
 def set_sync_enabled(enabled: bool) -> None:
-    path = USER_CONFIG.expanduser()
-    try:
-        data = json.loads(path.read_text()) if path.exists() else {}
-    except (OSError, json.JSONDecodeError):
-        raise SystemExit(f"{path} is not valid JSON; fix it first.")
-    fw = data.get("firewall") if isinstance(data.get("firewall"), dict) else {}
-    fw["sync_sandbox"] = enabled
-    data["firewall"] = fw
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+    set_user_setting("sync_sandbox", enabled)
 
 
 def status_data() -> dict[str, Any]:

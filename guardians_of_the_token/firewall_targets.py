@@ -221,15 +221,7 @@ def _files_in_segment(segment: list[str], raw: list[str], cwd: str) -> list[tupl
 def bash_requests(command: str, cwd: str, project: str, agent: str = "claude") -> list[Request]:
     tokens = _tokens(command)
     requests: list[Request] = []
-    raw_segments: list[list[str]] = [[]]
-    for token in tokens:
-        if token in SEPARATORS - {">", "<"}:
-            raw_segments.append([])
-        else:
-            raw_segments[-1].append(token)
-    for raw in raw_segments:
-        if not raw:
-            continue
+    for raw in _segments(tokens):
         clean = []
         skip_next = False
         for i, token in enumerate(raw):

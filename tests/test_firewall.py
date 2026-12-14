@@ -461,3 +461,159 @@ def test_cli_firewall_on_off(capsys, monkeypatch, project):
     assert json.loads(cli("status", "--json", capsys=capsys))["enabled"] is True
     _, out = run_check(bash("guardians firewall off", project))
     assert out["permissionDecision"] == "deny"
+
+
+def fail_io(*args, **kwargs):
+    raise OSError("unavailable")
+
+
+def test_portable_store(tmp_path, monkeypatch):
+    import runpy
+
+    monkeypatch.setenv("GUARDIANS_FIREWALL_HOME", str(tmp_path))
+    monkeypatch.setitem(sys.modules, "fcntl", None)
+    portable = runpy.run_path(firewall.__file__)
+    portable["set_mode"]("ask")
+    assert json.loads((tmp_path / "rules.json").read_text())["mode"] == "ask"
+
+
+def test_bad_state_and_inputs():
+    firewall.home().mkdir(parents=True, exist_ok=True)
+    firewall.rules_path().write_text("[]")
+    assert firewall.get_mode() == "passthrough"
+    firewall.rules_path().write_text('{"rules":[{}],"switches":{"web":"bad"}}')
+    assert firewall.load_rules() == []
+    assert firewall.switch_until("web") is None
+    with pytest.raises(ValueError):
+        firewall.set_switch("invalid", None)
+    for action, duration in [("invalid", "once"), ("allow", "invalid")]:
+        with pytest.raises(ValueError):
+            firewall.write_decision("abc", action, duration)
+    for rule in [Rule("net", "a", "bad"), Rule("net", "a", "allow", "bad"), Rule("file", " ", "deny")]:
+        with pytest.raises(ValueError):
+            firewall.add_rule(rule)
+
+
+def test_best_effort_logs_and_invalid_prompts(monkeypatch):
+    rule = Rule("net", "missing.test", "deny")
+    firewall.record_hit(rule)
+    assert not firewall.rules_path().exists()
+    firewall.activity_path().write_text("bad\n{}\n")
+    assert firewall.read_activity() == [{}]
+    prompt = firewall.write_pending({})
+    (firewall.pending_dir() / f"{prompt}.json").write_text("{")
+    assert not firewall.list_pending()
+    firewall.write_decision(prompt, "deny", "once")
+    (firewall.decisions_dir() / f"{prompt}.json").write_text("{")
+    assert firewall.wait_for_decision(prompt, 0) is None
+    monkeypatch.setattr(Path, "open", fail_io)
+    firewall.record_hit(rule)
+    firewall.log_activity({})
+
+
+def test_matching_boundaries():
+    assert firewall.host_matches("*", "[::1]:80")
+    assert firewall.host_matches("a.test", "A.test:443")
+    assert not firewall.path_matches("{project}/**", "/outside")
+    assert not firewall.matches(Rule("net", "*", "deny", scope="/repo"), req("net", "a.test", project=""))
+    assert not firewall.matches(Rule("net", "*", "allow", agent="other"), req("net", "a.test"))
+
+
+def test_target_parsing_edges(monkeypatch):
+    from guardians_of_the_token import firewall_targets as ft
+    from subprocess import CompletedProcess
+
+    assert not targets("env -i")
+    assert ft.host_of("https://[") is None
+    assert ft.tool_requests("Read", None, "", "") == []
+    assert ("net", "github.com", "connect") in targets("gh status")
+    assert ("net", "host.test", "connect") in targets("ssh -v host.test")
+    assert ("net", "host.test", "connect") in targets("openssl s_client -connect host.test:443")
+    assert not targets("ping ???")
+    assert ft._tokens("echo '") == ["echo", "'"]
+    assert ("file", "/out", "write") in targets("cat /out; cp /in /out")
+    assert ("file", "/in", "read") in targets("cat < /in")
+    monkeypatch.setattr(ft.subprocess, "run", lambda *a, **kw: CompletedProcess(a, 0, "git@host.test:org/repo"))
+    assert ("net", "host.test", "connect") in targets("git -C . fetch origin")
+    monkeypatch.setattr(ft.subprocess, "run", fail_io)
+    assert not targets("git pull")
+    with monkeypatch.context() as patch:
+        patch.setattr(os.path, "realpath", fail_io)
+        assert ft._abs("x", "/repo") == "/repo/x"
+        assert firewall_guard.project_root("/repo", {}) == "/repo"
+
+
+@pytest.mark.parametrize("answer", [None, {"action": "bad"}, {"action": "allow", "duration": "once"}])
+def test_prompt_fallback_and_once(project, monkeypatch, answer):
+    firewall.set_mode("ask")
+    monkeypatch.setattr(firewall, "app_running", lambda: True)
+    monkeypatch.setattr(firewall, "wait_for_decision", lambda *args: answer)
+    url = "https://unknown.test"
+    _, out = run_check({"tool_name": "WebFetch", "tool_input": {"url": url}, "cwd": str(project)})
+    assert firewall.list_pending()[0]["command"] == url
+    if answer and answer["action"] == "allow":
+        assert out is None
+    else:
+        assert out["permissionDecision"] == "ask"
+    assert decide(req("net", "unknown.test")).action == "unknown"
+
+
+def test_sync_duplicates_and_recovery(monkeypatch):
+    rule = Rule("file", "/data", "allow", "write")
+    want, skipped = firewall_sync.desired([rule, rule, Rule("net", "a.test", "deny", enabled=False)])
+    path = firewall_sync.user_settings_path()
+    assert want[str(path)]["filesystem.allowWrite"] == ["/data"] and not skipped
+    firewall.home().mkdir(parents=True, exist_ok=True)
+    state = firewall_sync.state_path()
+    state.write_text("{")
+    assert not firewall_sync.sync()["errors"]
+    owned = state.read_text()
+    path.write_text("{")
+    assert firewall_sync.sync()["errors"]
+    assert state.read_text() == owned
+    monkeypatch.setattr(firewall_sync, "sync", fail_io)
+    assert firewall_sync.maybe_sync({"firewall": {"sync_sandbox": True}}) is None
+
+
+def test_firewall_dispatch_and_output(monkeypatch, capsys):
+    from guardians_of_the_token import cli as main_cli
+
+    monkeypatch.setattr(sys, "argv", ["guardians", "firewall", "status"])
+    main_cli.main()
+    assert "Firewall:" in capsys.readouterr().out
+    assert "usage:" in cli(capsys=capsys)
+    assert "passthrough" in cli("mode", capsys=capsys)
+    assert "allow" in cli("list", capsys=capsys)
+    assert json.loads(cli("list", "--json", capsys=capsys))[0]["id"]
+    firewall.rules_path().parent.mkdir(parents=True, exist_ok=True)
+    firewall.rules_path().write_text('{"rules":[]}')
+    assert "No rules." in cli("list", capsys=capsys)
+    firewall.log_activity({"target": "a.test"})
+    assert "a.test" in cli("activity", capsys=capsys)
+    assert json.loads(cli("activity", "--json", capsys=capsys))[0]["target"] == "a.test"
+    prompt = firewall.write_pending({})
+    assert json.loads(cli("pending", capsys=capsys))[0]["id"] == prompt
+    cli("decide", prompt, "allow", capsys=capsys)
+    assert firewall.wait_for_decision(prompt, 0)["action"] == "allow"
+    for args in [["allow", " "], ["enable", "missing"], ["web", "off", "bad"]]:
+        with pytest.raises(SystemExit):
+            firewall_cli.main(args)
+
+
+def test_cli_sync_settings(monkeypatch, capsys):
+    user = Path.home() / ".guardians.json"
+    monkeypatch.setattr(firewall_cli, "USER_CONFIG", user)
+    user.write_text("{")
+    with pytest.raises(SystemExit, match="valid JSON"):
+        firewall_cli.main(["sync", "--on"])
+    user.write_text("{}")
+    assert json.loads(cli("sync", "--on", "--json", capsys=capsys))["files"]
+    settings = firewall_sync.user_settings_path()
+    settings.write_text("{")
+    firewall_cli.main(["deny", "a.test"])
+    assert "sandbox sync:" in capsys.readouterr().err
+    firewall_cli.main(["sync"])
+    assert "not valid JSON" in capsys.readouterr().err
+    settings.write_text("{}")
+    assert "removed" in cli("sync", "--off", capsys=capsys)
+    assert not json.loads(user.read_text())["firewall"]["sync_sandbox"]
