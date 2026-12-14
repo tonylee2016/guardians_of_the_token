@@ -24,11 +24,18 @@ struct GOTPrivacy: Decodable {
     var top_kinds: [Kind]
 }
 
+struct ProjectSummary: Decodable {
+    let path: String
+    let tokens_saved: Int
+    var name: String { URL(fileURLWithPath: path).lastPathComponent }
+}
+
 struct GOTStatus: Decodable {
     var version: String
     var paused: Bool
     var pause_remaining: String?
-    var project: String
+    var project: String?
+    var projects: [ProjectSummary]
     var tokens_saved: Int
     var cost_saved: Double
     var saved_operations: Int
@@ -127,7 +134,12 @@ final class GuardiansModel: ObservableObject {
 
     var project: String? {
         get { UserDefaults.standard.string(forKey: "project") }
-        set { UserDefaults.standard.set(newValue, forKey: "project"); refresh() }
+        set {
+            guard newValue != project else { return }
+            UserDefaults.standard.set(newValue, forKey: "project")
+            restartDashboardIfRunning()
+            refresh()
+        }
     }
 
     init() {
@@ -216,9 +228,10 @@ final class GuardiansModel: ObservableObject {
     func refresh() {
         refreshFirewall()
         var args = ["-m", "guardians_of_the_token.macos_app", "status"]
-        if let project { args += ["--project", project] }
+        let selected = project
+        if let selected { args += ["--project", selected] }
         runAsync(args) { [weak self] code, data in
-            guard let self else { return }
+            guard let self, self.project == selected else { return }
             if code == 0, let decoded = try? JSONDecoder().decode(GOTStatus.self, from: data) {
                 self.status = decoded
                 self.error = nil
@@ -248,7 +261,6 @@ final class GuardiansModel: ObservableObject {
         panel.message = "Choose a project folder to show its GOT savings."
         NSApp.activate(ignoringOtherApps: true)
         if panel.runModal() == .OK, let url = panel.url {
-            restartDashboardIfRunning()
             project = url.path
         }
     }
@@ -264,8 +276,7 @@ final class GuardiansModel: ObservableObject {
         process.arguments = [
             "-m", "guardians_of_the_token.dashboard",
             "--port", String(dashboardPort),
-            "--project", project ?? NSHomeDirectory(),
-        ]
+        ] + (project.map { ["--project", $0] } ?? ["--all-projects"])
         process.environment = environment
         process.standardOutput = Pipe()
         process.standardError = Pipe()
@@ -731,7 +742,8 @@ struct GuardiansMenu: View {
             Text(s.version == "unknown" ? "Guardians of the Token" : "Guardians of the Token \(s.version)")
             Text(s.paused ? "Paused · \(s.pause_remaining ?? "") left" : "Guarding")
             Divider()
-            Text("\(URL(fileURLWithPath: s.project).lastPathComponent): ~\(s.tokens_saved.formatted()) tokens saved")
+            let title = s.project.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "All Projects"
+            Text("\(title): ~\(s.tokens_saved.formatted()) tokens saved")
             Text("\(s.saved_operations.formatted()) saves · \(s.cost_saved.formatted(.currency(code: "USD")))")
             Divider()
             PrivacySection(privacy: s.privacy)
@@ -752,7 +764,22 @@ struct GuardiansMenu: View {
         }
         Divider()
         Button("Open Dashboard") { model.openDashboard() }
-        Button("Choose Project…") { model.chooseProject() }
+        Menu("Projects") {
+            Button(model.project == nil ? "✓ All Projects" : "All Projects") { model.project = nil }
+            if let projects = model.status?.projects, !projects.isEmpty {
+                Divider()
+                ForEach(projects, id: \.path) { item in
+                    let duplicate = projects.filter { $0.name == item.name }.count > 1
+                    let label = duplicate ? (item.path as NSString).abbreviatingWithTildeInPath : item.name
+                    let mark = item.path == model.project ? "✓ " : ""
+                    Button("\(mark)\(label) · ~\(item.tokens_saved.formatted()) tokens") {
+                        model.project = item.path
+                    }
+                }
+            }
+            Divider()
+            Button("Choose Folder…") { model.chooseProject() }
+        }
         Button("Refresh") { model.refresh() }
         Divider()
         Button("Quit Guardians") { model.quit() }.keyboardShortcut("q")

@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from string import Template
 
-from guardians_of_the_token.report import report_data
+from guardians_of_the_token.report import project_logs, report_data, summarize
 
 _TEMPLATE = Template((Path(__file__).parent / "dashboard.html").read_text())
 
@@ -31,14 +31,15 @@ def dashboard_html(data: dict) -> str:
     )
 
 
-def make_handler(base_dir: Path):
+def make_handler(base_dir: Path | None):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path not in {"/", "/index.html"}:
                 self.send_response(404)
                 self.end_headers()
                 return
-            body = dashboard_html(report_data(base_dir)).encode()
+            data = report_data(base_dir) if base_dir is not None else summarize(list(project_logs().values()))
+            body = dashboard_html(data).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -56,9 +57,10 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--project", default=".")
+    parser.add_argument("--all-projects", action="store_true")
     args = parser.parse_args()
 
-    base_dir = Path(args.project).expanduser().resolve()
+    base_dir = None if args.all_projects else Path(args.project).expanduser().resolve()
     server = ThreadingHTTPServer((args.host, args.port), make_handler(base_dir))
     print(f"Guardians dashboard: http://{args.host}:{args.port}")
     try:
