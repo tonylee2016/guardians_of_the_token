@@ -20,7 +20,7 @@ DEFAULT_CONFIG = {
     "telemetry_host": "https://us.i.posthog.com",
     "telemetry_api_key": "phc_nh4ZxPkc7Y2QHZqRzu88NWuPKJNcHJwSf7SZuiKdgUpf",
     "update_check_enabled": True,
-    "auto_update_enabled": False,
+    "auto_update_enabled": True,
     "auto_update_interval_hours": 24,
     "auto_update_include_major": False,
     "whitelist": [],

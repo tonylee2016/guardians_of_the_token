@@ -309,7 +309,7 @@ def test_anonymous_id_falls_back_when_unwritable(tmp_path, monkeypatch):
     assert len(telemetry.anonymous_id()) == 36
 
 
-def test_capture_install_skips_without_opt_in_or_key(monkeypatch):
+def test_capture_install_skips_without_opt_in_or_key(monkeypatch, allow_telemetry_send):
     sent = []
     monkeypatch.setattr(telemetry.urllib.request, "urlopen", lambda *a, **k: sent.append(a))
     monkeypatch.setenv("GUARDIANS_TELEMETRY", "0")
@@ -320,7 +320,7 @@ def test_capture_install_skips_without_opt_in_or_key(monkeypatch):
     assert sent == []
 
 
-def test_capture_install_ignores_network_errors(monkeypatch):
+def test_capture_install_ignores_network_errors(monkeypatch, allow_telemetry_send):
     monkeypatch.setenv("GUARDIANS_TELEMETRY", "1")
     monkeypatch.setenv("GUARDIANS_TELEMETRY_API_KEY", "phc_test")
     monkeypatch.setenv("GUARDIANS_TELEMETRY_ID", "id")

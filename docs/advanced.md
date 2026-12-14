@@ -80,7 +80,10 @@ guardians menubar uninstall    # stop it and remove the app and login item
 
 ## Updates
 
-Keep GOT current:
+GOT updates itself by default: when a Claude or Codex session starts, it
+checks PyPI at most once a day and upgrades within the same major version.
+Turn that off with `"auto_update_enabled": false` in `~/.guardians.json`.
+Update by hand:
 
 ```bash
 guardians update          # update from PyPI
@@ -92,7 +95,7 @@ guardians update --check  # check only
 Telemetry is **off by default**. If you opt in, GOT sends an anonymous
 install event (install ID, version, Python version, OS, CI flag, and whether it is a new
 install, an upgrade or a reinstall), plus an upgrade
-event (old and new version) after each successful update, a once-a-day "active"
+event (old and new version) after each upgrade, however it was installed, a once-a-day "active"
 ping (version, OS, which client, guard on/off settings) and a hook crash report
 (hook name and error type, never the message) — never paths, prompts,
 content, commands, or token counts. Toggle with `GUARDIANS_TELEMETRY=0|1`.

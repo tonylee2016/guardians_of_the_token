@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Automatic updates are on by default.** Installs that never ran `guardians-install` (plugin or MCP only) now update too. The session-start hook checks PyPI at most once a day and stays within the major version. A `"auto_update_enabled": false` already in `~/.guardians.json` is kept.
+- **Upgrades are counted however they happen** (opt-in telemetry only). The first time a newer version runs, it sends `got_upgrade` with `trigger: detected` and the earlier version, so `pip install -U` and `uv` upgrades show up too. Installs from before 1.6.1 have no recorded version, so their first upgrade is only recorded, not sent.
+
+### Fixed
+
+- **Tests can no longer send telemetry from any branch that carries this code.** `_capture` sends nothing while `PYTEST_CURRENT_TEST` is set, which hook subprocesses inherit too. The earlier fix (#30) relied on the test setup, so test runs on older branches still sent real events.
+
 ## 1.6.2
 
 ### Added
