@@ -9,7 +9,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/tonylee2016/guardians_of_the_token?style=social)](https://github.com/tonylee2016/guardians_of_the_token/stargazers)
 [![CI](https://img.shields.io/github/actions/workflow/status/tonylee2016/guardians_of_the_token/ci.yml?branch=main&label=ci)](https://github.com/tonylee2016/guardians_of_the_token/actions/workflows/ci.yml)
 
-![GOT hero image](https://raw.githubusercontent.com/tonylee2016/guardians_of_the_token/main/assets/got-hero-cartoon.jpg)
+![Guardians of the Token — Save tokens. Protect secrets. Control access.](https://raw.githubusercontent.com/tonylee2016/guardians_of_the_token/main/assets/got-hero-cartoon.jpg)
 
 **Guardians of the Token** keeps large files and noisy command output from
 filling the context window in Claude Code, Codex and OpenCode. In Claude
