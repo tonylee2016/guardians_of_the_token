@@ -33,6 +33,7 @@ guardians = "guardians_of_the_token.cli:main"
 guardians-install = "guardians_of_the_token.cli:install_auto"
 guardians-claude-install = "guardians_of_the_token.cli:install_claude"
 guardians-codex-install = "guardians_of_the_token.cli:install_codex"
+guardians-opencode-install = "guardians_of_the_token.cli:install_opencode_cmd"
 guardians-project-init = "guardians_of_the_token.cli:init_project"
 guardians-codex-pre-tool = "guardians_of_the_token.codex.pre_tool_guard:main"
 guardians-codex-post-tool = "guardians_of_the_token.codex.post_tool_guard:main"
@@ -50,7 +51,7 @@ guardians-resume = "guardians_of_the_token.cli:resume_cmd"
 include = ["guardians_of_the_token*"]
 
 [tool.setuptools.package-data]
-guardians_of_the_token = ["*.html", "claude/skills/*/SKILL.md", "macos/*.swift"]
+guardians_of_the_token = ["*.html", "claude/skills/*/SKILL.md", "macos/*.swift", "opencode/plugin/package.json", "opencode/plugin/src/*.ts"]
 
 [tool.coverage.run]
 source = ["guardians_of_the_token", "scripts"]
