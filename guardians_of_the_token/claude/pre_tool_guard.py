@@ -30,7 +30,7 @@ import sys
 from typing import Optional
 
 from guardians_of_the_token import context_window as shared_context_window
-from guardians_of_the_token.claude import privacy_guard
+from guardians_of_the_token.claude import firewall_guard, privacy_guard
 from guardians_of_the_token.config import estimate_cost, load_config, policy_decision
 from guardians_of_the_token.events import log_event
 from guardians_of_the_token.estimate import estimate_file, estimate_url, url_head_metadata
@@ -411,15 +411,19 @@ def guard_bash(tool_input: dict):
 
 
 def main():
+    try:
+        payload = json.loads(sys.stdin.read())
+    except Exception:
+        sys.exit(0)
+
+    # The firewall is a safety control, so pause and the bypass file (both of
+    # which the agent itself could trigger) do not turn it off.
+    run_firewall(payload)
+
     if is_paused():
         sys.exit(0)
 
     if is_bypass():
-        sys.exit(0)
-
-    try:
-        payload = json.loads(sys.stdin.read())
-    except Exception:
         sys.exit(0)
 
     try:
@@ -428,6 +432,16 @@ def main():
         # Fail open: a bug in GOT must never block or clutter the user's tool call.
         pass
     sys.exit(0)
+
+
+def run_firewall(payload: dict) -> None:
+    try:
+        cwd = payload.get("cwd") or os.getcwd()
+        firewall_guard.check(payload, load_config(cwd))
+    except SystemExit:
+        raise
+    except Exception:
+        pass  # fail open, like every other guard
 
 
 def dispatch(payload: dict):

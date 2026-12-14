@@ -49,6 +49,12 @@ DEFAULT_CONFIG = {
         "ignore_paths": [],         # globs the Read check skips
         "max_scan_bytes": 2_000_000,
     },
+    "firewall": {
+        "enabled": True,
+        "kinds": ["net", "file"],   # what the hook gate checks
+        "prompt_timeout_s": 30,     # how long to wait for the app's answer
+        "sync_sandbox": False,      # mirror rules into Claude Code's sandbox settings
+    },
     "project_state": {
         "enabled": True,
         "save_context_pct": 0.70,

@@ -133,6 +133,106 @@ guardians privacy scan .env src/
 guardians privacy scan --ner notes.md   # also look for names, places, and IDs
 ```
 
+## 5. Firewall (Claude Code)
+
+LuLu-style control over what the agent connects to and which files it
+touches. Every `Bash`, `WebFetch`, `Read`, `Edit`, `Write`, `NotebookEdit`,
+`Glob` and `Grep` call is checked against a list of allow and block rules
+before it runs:
+
+- **Network:** `WebFetch` hosts, plus hosts in `curl`, `wget`, `nc`, `ssh`,
+  `scp`, `rsync`, `git clone/fetch/pull/push` (including the remote behind
+  `origin`), `gh`, package installs with a custom registry, `dig`, and URLs
+  inside `python -c` / `node -e`.
+- **Files:** paths of file tools, and absolute, `~`, `$HOME` or `../` paths in
+  shell commands (redirects and `rm`/`mv`/`cp`/`tee`/`sed -i` count as writes).
+
+A block rule always wins, even with `--dangerously-skip-permissions`: the call
+is denied and Claude is told which rule stopped it. For targets with no rule,
+the mode decides:
+
+| Mode | No rule for the target |
+| --- | --- |
+| `passthrough` (default, **Pass through** in the app) | GOT makes no decision: your coding app's own permissions decide, as if GOT weren't there. GOT records it, so you can see what the agent touches |
+| `ask` | The Guardians menu-bar app pops up: **Block** / **Allow**, once, for this project, or always. Without the app, Claude Code's own prompt (or a deny when permissions are bypassed) |
+| `block` | Denied |
+
+It starts with rules that allow the project folder, temp folders, common
+registries and forges (PyPI, npm, crates, GitHub, GitLab), and the Anthropic
+API, and that block credentials: `~/.ssh` (except `*.pub`), `~/.aws`,
+`~/.gnupg`, cloud CLI configs, `~/.netrc`, `~/.npmrc`, `~/.pypirc`, Keychains,
+browser profiles, Mail and Messages. Agents also can't change the firewall:
+GOT's own rules and config are blocked, and so are `guardians firewall`
+commands that add, remove or change rules.
+
+```bash
+guardians firewall status                 # mode, rule counts, app running?
+guardians firewall mode ask               # passthrough | ask | block
+guardians firewall allow api.stripe.com   # host, or *.example.com
+guardians firewall deny '~/clients/**'    # path glob; --access read|write
+guardians firewall deny evil.io --project # only in this project
+guardians firewall list                   # rules with ids and hit counts
+guardians firewall activity               # recent decisions
+guardians firewall rm <id>
+```
+
+**Kill switches.** Two quick ways to cut the agent off, for 15 minutes, an
+hour, four hours, or until you switch them back:
+
+- **Web access off:** no `WebSearch`, `WebFetch`, `curl`, `git push` or any
+  other network target, whatever the lists say. Only `localhost` still works,
+  so local dev servers keep running.
+- **Files locked to the project:** nothing outside the project folder. Temp
+  folders and `~/.claude` still work.
+
+```bash
+guardians firewall web off 1h       # block internet; without a time: until you allow it
+guardians firewall web on           # allow internet again
+guardians firewall files lock 30m   # block files outside the project
+guardians firewall files unlock
+```
+
+In the menu-bar app (`guardians menubar install`), each firewall line reads
+*what it controls: its state*, and opens a list of choices with a check on the
+current one:
+
+```text
+Firewall: On                          On · Off
+Unknown sites & files: Pass through   Pass through (your coding app decides) · Ask me · Block
+Internet: Allowed                     Allowed · Block for 15 min / 1 hour / 4 hours · Block until I allow it
+Files outside project: Allowed        (same choices)
+Access Rules…
+```
+
+While something is blocked for a set time, its line shows the time left, for
+example `Internet: Blocked · 42 min left`. `guardians firewall on` / `off`
+turns the whole firewall on or off.
+
+**Access Rules…** opens a window
+with the two switches and the no-rule mode at the top, plus Network, Files and
+Activity tabs. Network and Files each show an **Allowed** and a **Blocked** list
+side by side. To add a rule:
+
+- type it, or
+- drag files or folders from Finder onto a list (a folder covers everything
+  inside it), or
+- drag a link from your browser (its host is added).
+
+Drag a rule to the other list to flip it. You can switch a rule on and off
+with its checkbox, and remove it.
+
+**Covering what the hook can't parse.** The hook only sees commands it can
+read, so a script that opens its own connection gets past it. For those,
+`guardians firewall sync --on` (or the toggle in the app) mirrors the rules into
+Claude Code's sandbox settings: allowed and blocked domains, and blocked read
+paths. The sandbox then enforces them on every process a command starts. GOT
+only adds and removes its own entries, and never turns the sandbox on: run
+`/sandbox` in Claude Code for that. `~/.ssh` is left out of the sandbox list so
+git over SSH keeps working. The hook still guards it.
+
+Pausing GOT (`guardians pause`) and the one-shot bypass file don't turn the
+firewall off. Use Pass through mode or set `"firewall": {"enabled": false}`.
+
 ## Pause the guards
 
 About to do something the guards would flag — read a big file, paste a large
@@ -150,6 +250,7 @@ In Claude Code you can do the same with `/got-pause 1h` (and `/got-pause off`).
 
 The pause is global and auto-expires (capped at 7 days), so a forgotten pause
 re-enables itself. While it's active every guard exits silently — no context
-blocks, no prompt guard, no output trimming, no snapshots.
+blocks, no prompt guard, no output trimming, no snapshots. The firewall keeps
+running: it is a safety control, not a context one.
 
 [← Back to the README](../README.md)

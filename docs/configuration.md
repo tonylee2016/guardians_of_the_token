@@ -28,6 +28,12 @@ User config lives at `~/.guardians.json`; per-project overrides go in
     "ner_enabled": false,
     "allow_patterns": ["^sk_test_"],
     "ignore_paths": ["tests/fixtures/**"]
+  },
+  "firewall": {
+    "enabled": true,
+    "kinds": ["net", "file"],
+    "prompt_timeout_s": 30,
+    "sync_sandbox": false
   }
 }
 ```

@@ -67,11 +67,19 @@ with `/got-resume`. Nothing loads unless you ask.
 numbers and similar values in files and command output are replaced with
 placeholders before Claude sees them. A prompt that contains one is blocked.
 
+**Firewall.** Like LuLu, for your coding agent: allow and block rules for the
+hosts it connects to and the files it touches, checked before each tool call.
+Credentials (`~/.ssh`, `~/.aws`, browser profiles…) are blocked from the start,
+even with permissions bypassed. The menu-bar app's Access Rules window
+shows what's allowed and blocked (drag in files, folders or links), can turn the agent's web access off or lock it to the project for a
+while, and in ask mode asks Allow / Block for anything new. The rules can be
+mirrored into Claude Code's sandbox.
+
 ![Privacy guard demo: cat .env output reaches Claude with each secret replaced by a GOT_REDACTED placeholder](https://raw.githubusercontent.com/tonylee2016/guardians_of_the_token/main/assets/redaction-demo.gif)
 
 | Client | What GOT guards |
 | --- | --- |
-| Claude Code | `Read`, `Bash`, `WebFetch`, oversized output, off-topic prompts, resume before compaction, and secrets in prompts, files, and command output |
+| Claude Code | `Read`, `Bash`, `WebFetch`, oversized output, off-topic prompts, resume before compaction, secrets in prompts, files, and command output, and a network/file firewall |
 | Codex CLI | `Bash` commands that dump large files, URLs, or files with secrets; oversized output |
 | Codex app, Claude app chat | MCP size tools: size a file or URL, then read the head, tail, a search, or a summary |
 

@@ -41,7 +41,7 @@ def test_merge_hooks_updates_existing_guardians_matcher():
 
     merged = merge_hooks(existing, CLAUDE_HOOKS_JSON["hooks"])
 
-    assert merged["PreToolUse"][0]["matcher"] == "Bash|Read|WebFetch"
+    assert merged["PreToolUse"][0]["matcher"] == "Bash|Read|WebFetch|WebSearch|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep"
 
 
 def test_merge_hooks_prepends_missing_guardians_hook_without_dropping_user_hooks():
