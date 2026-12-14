@@ -64,3 +64,8 @@ fail_under = 100
 exclude_also = [
   "if __name__ == .__main__.:",
 ]
+
+[tool.pytest.ini_options]
+# `pytest` alone runs the unit suite (with the 100% coverage gate).
+# The end-to-end suite runs on its own: `pytest e2e` (see e2e/conftest.py).
+testpaths = ["tests"]

@@ -54,3 +54,161 @@ jobs:
           printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n' \
             | guardians-mcp \
             | grep '"serverInfo"'
+
+  # End-to-end: build the wheel, install it into a clean venv, run guardians-install
+  # into a throwaway HOME, then drive every hook the way Claude Code / Codex do:
+  # by hand-built payloads, through the real Claude Code CLI (against a scripted
+  # fake model, so no API key or cost), and through the official MCP Inspector.
+  # Reports: job summary, e2e-report-* (HTML) and allure-report-* artifacts.
+  e2e:
+    name: End-to-end (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python-version: "3.10" }
+          - { os: ubuntu-latest, python-version: "3.13" }
+          - { os: macos-latest, python-version: "3.13" }
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install test tools (pytest, Allure, Claude Code CLI, MCP Inspector)
+        run: |
+          python -m pip install build pytest allure-pytest
+          npm install --no-fund --no-audit --prefix "$RUNNER_TEMP/e2e-tools" \
+            @anthropic-ai/claude-code @modelcontextprotocol/inspector allure
+
+      - name: Build the wheel
+        run: python -m build --wheel --outdir dist
+
+      - name: Install the wheel into a clean venv
+        run: |
+          python -m venv "$RUNNER_TEMP/got-venv"
+          "$RUNNER_TEMP/got-venv/bin/python" -m pip install dist/*.whl
+          "$RUNNER_TEMP/got-venv/bin/guardians-download-models"
+
+      - name: Run end-to-end tests
+        env:
+          GOT_E2E_PYTHON: ${{ runner.temp }}/got-venv/bin/python
+          GOT_E2E_CLAUDE: ${{ runner.temp }}/e2e-tools/node_modules/.bin/claude
+          GOT_E2E_MCP_INSPECTOR: ${{ runner.temp }}/e2e-tools/node_modules/.bin/mcp-inspector
+          GOT_E2E_REPORT_DIR: e2e-report
+        run: python -m pytest e2e -v --alluredir allure-results
+
+      - name: Publish report to the job summary
+        if: always()
+        run: |
+          if [ -f e2e-report/summary.md ]; then
+            cat e2e-report/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build the Allure report
+        if: always()
+        run: |
+          if [ -d allure-results ]; then
+            "$RUNNER_TEMP/e2e-tools/node_modules/.bin/allure" generate \
+              --config e2e/allurerc.mjs -o allure-report allure-results
+          fi
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: e2e-report/
+          if-no-files-found: ignore
+
+      - name: Upload Allure report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-report-${{ matrix.os }}-py${{ matrix.python-version }}
+          path: allure-report/
+          if-no-files-found: ignore
+
+  # Publishes the Allure report from main to GitHub Pages (free for public repos).
+  # Off until Pages is enabled: Settings → Pages → Source: GitHub Actions, then set
+  # the repository variable PUBLISH_E2E_REPORT to "true".
+  publish-e2e-report:
+    name: Publish Allure report to GitHub Pages
+    needs: e2e
+    if: always() && github.ref == 'refs/heads/main' && vars.PUBLISH_E2E_REPORT == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Download the Allure report
+        uses: actions/download-artifact@v4
+        with:
+          name: allure-report-ubuntu-latest-py3.13
+          path: allure-report
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: allure-report
+
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v4
+
+  # A terminal recording of the guards working, from e2e/demo.tape.
+  demo-video:
+    name: Record demo video
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install GOT from a freshly built wheel
+        run: |
+          python -m pip install build
+          python -m build --wheel --outdir dist
+          python -m venv "$RUNNER_TEMP/got-venv"
+          "$RUNNER_TEMP/got-venv/bin/python" -m pip install dist/*.whl
+          echo "$RUNNER_TEMP/got-venv/bin" >> "$GITHUB_PATH"
+          mkdir -p e2e-report
+
+      - name: Check the demo runs cleanly
+        run: DEMO_PAUSE=0 bash e2e/demo.sh
+
+      - name: Record with VHS
+        uses: charmbracelet/vhs-action@v2
+        with:
+          path: e2e/demo.tape
+
+      - name: Upload video
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-video
+          path: |
+            e2e-report/demo.gif
+            e2e-report/demo.mp4
