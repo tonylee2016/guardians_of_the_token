@@ -128,14 +128,18 @@ def _start_worker() -> bool:
     try:
         _state_dir().mkdir(parents=True, exist_ok=True)
         _lock_file().write_text(str(time.time()))
-        log = open(_log_file(), "w")
-        subprocess.Popen(
-            [sys.executable, str(Path(__file__).resolve()), "--worker"],
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=log,
-            start_new_session=True,
-        )
+        # Detached so the hook returns at once; the worker only runs the
+        # pip install + model fetch above, logging to install.log.
+        with open(_log_file(), "w") as log:
+            proc = subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), "--worker"],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=log,
+                start_new_session=True,
+            )
+        # Record the worker's PID so the lock names the running process.
+        _lock_file().write_text(f"{proc.pid} {time.time()}")
         return True
     except Exception:
         return False

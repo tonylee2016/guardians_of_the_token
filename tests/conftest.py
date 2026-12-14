@@ -43,6 +43,13 @@ def _no_real_telemetry(monkeypatch):
     monkeypatch.setenv("GUARDIANS_TELEMETRY_HOST", "http://127.0.0.1:9")
 
 
+@pytest.fixture
+def allow_telemetry_send(monkeypatch):
+    """Lift the in-code pytest block for a test that fakes ``urlopen`` to check
+    what would be sent."""
+    monkeypatch.setattr("guardians_of_the_token.telemetry._under_test", lambda: False)
+
+
 @pytest.fixture(autouse=True)
 def _no_pypi_network(monkeypatch):
     """Update checks must never reach pypi.org from the test suite."""
@@ -69,3 +76,9 @@ def _no_macos_menubar(monkeypatch):
 def _no_model_upgrade_notice(monkeypatch):
     """Session-start output must not depend on which models this machine has downloaded."""
     monkeypatch.setattr("guardians_of_the_token.model_upgrade.startup_notice", lambda now=None: "")
+
+
+@pytest.fixture(autouse=True)
+def _no_opencode_cli(monkeypatch):
+    """Installer detection must not depend on whether this machine has the opencode CLI."""
+    monkeypatch.setattr("guardians_of_the_token.cli.opencode_cli", lambda: None)

@@ -540,6 +540,7 @@ def test_target_parsing_edges(monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(os.path, "realpath", fail_io)
         assert ft._abs("x", "/repo") == "/repo/x"
+        patch.setattr(Path, "resolve", fail_io)
         assert firewall_guard.project_root("/repo", {}) == "/repo"
 
 

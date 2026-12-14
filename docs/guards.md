@@ -15,9 +15,14 @@ file size or the URL's `HEAD` metadata. Over `warn_threshold_pct` of the window
 - **Codex CLI** has no prompt to hand off to, so GOT denies shell commands that
   would dump a big file or URL (`cat`, `less`, `curl`, …) and lists numbered
   options. Reply with a number and Codex carries it out.
+- **OpenCode** fails a big `read` (one without a line `limit`), `webfetch`, or
+  shell dump with GOT's estimate and numbered options as the error, so the model
+  relays them and offers a bounded read instead.
 
 Oversized output is caught too: Claude Code flags large `WebFetch`/`WebSearch`
-results, and Codex suppresses large `Bash` output.
+results, Codex suppresses large `Bash` output, and OpenCode swaps any tool
+output over `max_output_tokens` for a summary (problems, first and last lines)
+with the full text saved to a file the agent can grep.
 
 Wherever GOT lists numbered options, the last one is "Bypass once". You can
 also do it yourself:
@@ -237,7 +242,7 @@ firewall off. Use Pass through mode or set `"firewall": {"enabled": false}`.
 
 About to do something the guards would flag — read a big file, paste a large
 log, run a noisy command — and don't want to be interrupted each time? Pause
-every guard (Claude, Codex, any CLI) for a while:
+every guard (Claude, Codex, OpenCode, any CLI) for a while:
 
 ```bash
 guardians pause 1h     # pause for an hour

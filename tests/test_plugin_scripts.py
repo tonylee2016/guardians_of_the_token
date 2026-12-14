@@ -307,6 +307,8 @@ def test_start_worker_spawns_detached_process(scripts, monkeypatch):
     calls = []
 
     class FakePopen:
+        pid = 4242
+
         def __init__(self, args, **kwargs):
             calls.append((args, kwargs))
 
@@ -315,7 +317,7 @@ def test_start_worker_spawns_detached_process(scripts, monkeypatch):
     args, kwargs = calls[0]
     assert args[-1] == "--worker"
     assert kwargs["start_new_session"] is True
-    assert bootstrap._lock_file().exists()
+    assert bootstrap._lock_file().read_text().startswith("4242 ")
 
 
 def test_start_worker_handles_errors(scripts, monkeypatch):

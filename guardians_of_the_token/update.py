@@ -127,7 +127,7 @@ def maybe_auto_update(*, force: bool = False, notify_only: bool = False) -> Upda
     current = current_version()
     if not config.get("update_check_enabled", True) and not force:
         return UpdateResult("disabled", current, message="Update checks are disabled.")
-    if not force and not notify_only and not config.get("auto_update_enabled", False):
+    if not force and not notify_only and not config.get("auto_update_enabled", True):
         return UpdateResult("disabled", current, message="Automatic updates are disabled.")
     if not force and not check_due(config):
         return UpdateResult("skipped", current, message="Update check skipped by rate limit.")
@@ -144,7 +144,7 @@ def maybe_auto_update(*, force: bool = False, notify_only: bool = False) -> Upda
         _mark_checked(config, latest=latest)
         return UpdateResult("current", current, latest, "Guardians is up to date.")
 
-    if notify_only or not config.get("auto_update_enabled", False):
+    if notify_only or not config.get("auto_update_enabled", True):
         _mark_checked(config, latest=latest)
         return UpdateResult(
             "available",
@@ -194,6 +194,7 @@ def startup_auto_update(client: Optional[str] = None) -> UpdateResult:
     """Run a fail-open update check for agent startup hooks.
 
     With ``client`` set, also send the opt-in daily ``got_active`` ping."""
+    _report_detected_upgrade()
     try:
         result = maybe_auto_update()
     except Exception as exc:
@@ -201,6 +202,31 @@ def startup_auto_update(client: Optional[str] = None) -> UpdateResult:
     if client:
         _report_active(client)
     return result
+
+
+def _report_detected_upgrade() -> None:
+    """Report an upgrade that happened outside GOT (``pip install -U``, uv, a
+    reinstall) the first time the new version runs.
+
+    Only fires when the recorded version is older than the running one, so a
+    process still running the old code after its own upgrade stays quiet. With
+    no record yet (installs from before 1.6.1) the earlier version is unknown:
+    record this one and send nothing.
+    """
+    try:
+        from guardians_of_the_token.telemetry import _installed_version, record_installed_version
+
+        running = current_version()
+        recorded = _installed_version()
+        if recorded is None:
+            record_installed_version(running)
+            return
+        if _version_tuple(recorded) >= _version_tuple(running):
+            return
+        record_installed_version(running)
+        _report_upgrade(recorded, running, trigger="detected", config={**DEFAULT_CONFIG, **_read_user_config()})
+    except Exception:
+        return
 
 
 def _report_active(client: str) -> None:

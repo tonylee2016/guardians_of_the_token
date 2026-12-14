@@ -1,0 +1,13 @@
+{
+  "name": "guardians-of-the-token-opencode",
+  "version": "1.6.2",
+  "description": "Guardians of the Token guards for OpenCode: large reads, fetches, and tool output.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": ["opencode", "opencode-plugin"],
+  "exports": {
+    ".": {
+      "import": "./src/index.ts"
+    }
+  }
+}

@@ -4,6 +4,8 @@
 
 ### Added
 
+- **All Projects** in the macOS menu combines savings and privacy counts across tracked folders. Select a folder in **Projects** to filter the menu and dashboard together.
+
 - **Firewall** for Claude Code: LuLu-style allow and block rules for the hosts an agent connects to and the files it reads and writes.
   - **What it checks:** a new check in PreToolUse looks at `Bash`, `WebFetch`, `Read`, `Edit`, `Write`, `NotebookEdit`, `Glob` and `Grep`. The PreToolUse matcher now covers those tools too.
   - **When it acts:** block rules apply even with permissions bypassed. Pause and the bypass file don't turn it off.
@@ -14,6 +16,15 @@
   - **Kill switches**, in the menu and the CLI: turn web access off (`WebSearch`, `WebFetch` and every network command; localhost still works), or lock file access to the project. Each lasts for a set time or until you switch it back.
   - **Menu-bar app:** a Firewall section with both switches, a prompt, and an "Access Rules" window. It has the switches at the top, and Allowed and Blocked lists side by side for Network and for Files. You can drag in Finder files and folders or browser links, or drag a rule to the other list.
   - **Sandbox sync** (opt-in, `guardians firewall sync --on`): mirrors rules into Claude Code's sandbox settings, so every process is covered. GOT only adds and removes its own entries.
+
+### Changed
+
+- **Automatic updates are on by default.** Installs that never ran `guardians-install` (plugin or MCP only) now update too. The session-start hook checks PyPI at most once a day and stays within the major version. A `"auto_update_enabled": false` already in `~/.guardians.json` is kept.
+- **Upgrades are counted however they happen** (opt-in telemetry only). The first time a newer version runs, it sends `got_upgrade` with `trigger: detected` and the earlier version, so `pip install -U` and `uv` upgrades show up too. Installs from before 1.6.1 have no recorded version, so their first upgrade is only recorded, not sent.
+
+### Fixed
+
+- **Tests can no longer send telemetry from any branch that carries this code.** `_capture` sends nothing while `PYTEST_CURRENT_TEST` is set, which hook subprocesses inherit too. The earlier fix (#30) relied on the test setup, so test runs on older branches still sent real events.
 
 ## 1.6.2
 

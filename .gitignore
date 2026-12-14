@@ -17,3 +17,6 @@ build/
 guardians_of_the_token/models/*
 .coverage
 .coverage.*
+e2e-report/
+allure-results/
+allure-report/
