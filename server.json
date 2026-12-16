@@ -8,13 +8,13 @@
     "source": "github"
   },
   "websiteUrl": "https://guardians-of-the-token.pages.dev",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "guardians-of-the-token",
-      "version": "1.6.2",
+      "version": "1.6.3",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

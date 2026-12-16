@@ -1,15 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.6.3
+
+### Added
+
+- **OpenCode support** (#36). A plugin runs GOT's guards before and after each OpenCode tool call: a big `read`, `webfetch` or shell dump stops with an estimate and bounded options, and tool output over `max_output_tokens` is replaced by a summary with the full text saved to a file. `guardians-install` detects OpenCode and adds the plugin and MCP size tools to its config (backing up a commented config to `.bak` first). Adds `guardians opencode-install` and an OpenCode line in `guardians doctor`. The privacy guard doesn't run on OpenCode `read` and `shell` yet.
 
 ### Changed
 
-- **Automatic updates are on by default.** Installs that never ran `guardians-install` (plugin or MCP only) now update too. The session-start hook checks PyPI at most once a day and stays within the major version. A `"auto_update_enabled": false` already in `~/.guardians.json` is kept.
-- **Upgrades are counted however they happen** (opt-in telemetry only). The first time a newer version runs, it sends `got_upgrade` with `trigger: detected` and the earlier version, so `pip install -U` and `uv` upgrades show up too. Installs from before 1.6.1 have no recorded version, so their first upgrade is only recorded, not sent.
+- **Automatic updates are on by default** (#37). Installs that never ran `guardians-install` (plugin or MCP only) now update too. The session-start hook checks PyPI at most once a day and stays within the major version. A `"auto_update_enabled": false` already in `~/.guardians.json` is kept.
+- **Upgrades are counted however they happen** (#37, opt-in telemetry only). The first time a newer version runs, it sends `got_upgrade` with `trigger: detected` and the earlier version, so `pip install -U` and `uv` upgrades show up too. Installs from before 1.6.1 have no recorded version, so their first upgrade is only recorded, not sent.
+- **Every MCP tool input is described** (#35). Each input states its default, limit and units, `got_project_init` lists everything it writes (including the `CLAUDE.md` policy block), and `got_project_policy` is marked read-only. The schemas now carry `minimum`/`maximum`, so clients that validate inputs reject out-of-range values; the server still clamps as before.
 
 ### Fixed
 
 - **Tests can no longer send telemetry from any branch that carries this code.** `_capture` sends nothing while `PYTEST_CURRENT_TEST` is set, which hook subprocesses inherit too. The earlier fix (#30) relied on the test setup, so test runs on older branches still sent real events.
+- **The install worker's PID is written to the bootstrap lock** (#37), so the lock names the running process, and the parent closes its log handle.
 
 ## 1.6.2
 
