@@ -6,6 +6,21 @@
 
 - **OpenCode support** (#36). A plugin runs GOT's guards before and after each OpenCode tool call: a big `read`, `webfetch` or shell dump stops with an estimate and bounded options, and tool output over `max_output_tokens` is replaced by a summary with the full text saved to a file. `guardians-install` detects OpenCode and adds the plugin and MCP size tools to its config (backing up a commented config to `.bak` first). Adds `guardians opencode-install` and an OpenCode line in `guardians doctor`. The privacy guard doesn't run on OpenCode `read` and `shell` yet.
 
+### Added
+
+- **All Projects** in the macOS menu combines savings and privacy counts across tracked folders. Select a folder in **Projects** to filter the menu and dashboard together.
+
+- **Firewall** for Claude Code: LuLu-style allow and block rules for the hosts an agent connects to and the files it reads and writes.
+  - **What it checks:** a new check in PreToolUse looks at `Bash`, `WebFetch`, `Read`, `Edit`, `Write`, `NotebookEdit`, `Glob` and `Grep`. The PreToolUse matcher now covers those tools too.
+  - **When it acts:** block rules apply even with permissions bypassed. Pause and the bypass file don't turn it off.
+  - **Modes for targets with no rule:** `passthrough` (default, "Pass through": the coding app's own permissions decide, GOT logs it), `ask` (the menu-bar app prompts Block / Allow, once, for this project or always) and `block`.
+  - **Starting rules:** allow the project, temp folders and common registries; block credentials and browser profiles.
+  - **Tamper protection:** agents can't edit the firewall's own rules or config.
+  - **CLI:** `guardians firewall status|list|allow|deny|rm|enable|disable|mode|sync|activity`.
+  - **Kill switches**, in the menu and the CLI: turn web access off (`WebSearch`, `WebFetch` and every network command; localhost still works), or lock file access to the project. Each lasts for a set time or until you switch it back.
+  - **Menu-bar app:** a Firewall section with both switches, a prompt, and an "Access Rules" window. It has the switches at the top, and Allowed and Blocked lists side by side for Network and for Files. You can drag in Finder files and folders or browser links, or drag a rule to the other list.
+  - **Sandbox sync** (opt-in, `guardians firewall sync --on`): mirrors rules into Claude Code's sandbox settings, so every process is covered. GOT only adds and removes its own entries.
+
 ### Changed
 
 - **Automatic updates are on by default** (#37). Installs that never ran `guardians-install` (plugin or MCP only) now update too. The session-start hook checks PyPI at most once a day and stays within the major version. A `"auto_update_enabled": false` already in `~/.guardians.json` is kept.

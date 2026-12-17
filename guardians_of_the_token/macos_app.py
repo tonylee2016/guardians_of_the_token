@@ -75,20 +75,27 @@ def app_status(project: Optional[str | Path] = None) -> dict[str, Any]:
     """Everything the menu shows, in one call."""
     from guardians_of_the_token.events import read_events
     from guardians_of_the_token.pause import format_duration, pause_remaining
-    from guardians_of_the_token.report import report_data
+    from guardians_of_the_token.report import project_logs, summarize
 
-    project_dir = Path(project).expanduser().resolve() if project else Path.home()
+    project_dir = Path(project).expanduser().resolve() if project else None
     remaining = pause_remaining()
-    data = report_data(project_dir)
+    logs = project_logs()
+    if project_dir and project_dir not in logs:
+        logs[project_dir] = read_events(project_dir)
+    data = summarize([logs[project_dir]] if project_dir else list(logs.values()))
     return {
         "version": package_version(),
         "paused": remaining is not None,
         "pause_remaining": format_duration(remaining) if remaining is not None else None,
-        "project": str(project_dir),
+        "project": str(project_dir) if project_dir else None,
+        "projects": [
+            {"path": str(path), "tokens_saved": summarize([events])["tokens_saved"]}
+            for path, events in logs.items()
+        ],
         "tokens_saved": data["tokens_saved"],
         "cost_saved": data["cost_saved"],
         "saved_operations": data["blocked_operations"],
-        "privacy": privacy_summary(read_events(project_dir)),
+        "privacy": privacy_summary(data["events"]),
     }
 
 
@@ -194,7 +201,7 @@ def main(argv: Optional[list[str]] = None) -> None:
     )
     sub = parser.add_subparsers(dest="action")
     status_p = sub.add_parser("status", help="Print the menu's status as JSON.")
-    status_p.add_argument("--project", default=None, help="Project folder for savings (default: home).")
+    status_p.add_argument("--project", default=None, help="Project folder for savings (default: all projects).")
     install_p = sub.add_parser("install", help="Build the app into ~/Applications and start it.")
     install_p.add_argument("--no-login", action="store_true", help="Do not start it at login.")
     sub.add_parser("uninstall", help="Stop and remove the app.")

@@ -48,6 +48,8 @@ def log_event(event: dict[str, Any], *, config: Optional[dict[str, Any]] = None,
         }
         with path.open("a") as f:
             f.write(json.dumps(payload, sort_keys=True) + "\n")
+        if not os.environ.get("GUARDIANS_INBOX"):
+            remember_project(path.parent.parent)
     except Exception:
         return
 
@@ -65,3 +67,47 @@ def read_events(base_dir: Optional[str | Path] = None) -> list[dict[str, Any]]:
         except json.JSONDecodeError:
             continue
     return events
+
+
+def remember_project(directory: Path) -> None:
+    """Keep a local pointer per log, including projects outside the home directory."""
+    import hashlib
+
+    key = hashlib.sha256(os.fsencode(directory)).hexdigest()
+    pointer = Path.home() / ".got" / "projects" / key
+    if not pointer.exists():
+        pointer.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        pointer.write_text(str(directory))
+
+
+def project_dirs() -> list[Path]:
+    """Find active logs, including projects used before the index was introduced."""
+    import re
+
+    home = Path.home()
+    if os.environ.get("GUARDIANS_INBOX"):
+        return [home]  # All project paths point at the same inbox.
+    candidates = {home}
+    for pointer in (home / ".got" / "projects").glob("*"):
+        try:
+            candidates.add(Path(pointer.read_text()))
+        except (OSError, UnicodeError):
+            continue
+    try:
+        projects = json.loads((home / ".claude.json").read_text())["projects"]
+        candidates.update(Path(p) for p in projects if isinstance(p, str))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        config = (Path(os.environ.get("CODEX_HOME") or home / ".codex") / "config.toml").read_text()
+        candidates.update(Path(p) for p in re.findall(r"""(?m)^\s*\[projects\.["'](.+?)["']\]""", config))
+    except (OSError, UnicodeError):
+        pass
+    found = set()
+    for path in candidates:
+        try:
+            if path.is_absolute() and events_path(path).is_file():
+                found.add(path.resolve())
+        except (OSError, RuntimeError, ValueError):
+            continue
+    return sorted(found, key=lambda p: (p.name.casefold(), str(p)))

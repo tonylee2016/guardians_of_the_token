@@ -453,3 +453,19 @@ def test_runtime_available_follows_onnxruntime_import(monkeypatch):
     assert embeddings.runtime_available() is False
     monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: object())
     assert embeddings.runtime_available() is True
+
+
+def test_dashboard_combines_project_logs(tmp_path):
+    from http.server import ThreadingHTTPServer
+
+    for name in ("first", "second"):
+        events.log_event({"action": "blocked", "target": name, "estimated_tokens": 1234}, base_dir=tmp_path / name)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), dashboard.make_handler(None))
+    base = _serve(server)
+    try:
+        with urllib.request.urlopen(base + "/") as response:
+            body = response.read().decode()
+        assert "2,468" in body and "first" in body and "second" in body
+    finally:
+        server.shutdown()
+        server.server_close()

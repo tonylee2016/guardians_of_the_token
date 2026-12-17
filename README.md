@@ -9,13 +9,12 @@
 [![GitHub stars](https://img.shields.io/github/stars/tonylee2016/guardians_of_the_token?style=social)](https://github.com/tonylee2016/guardians_of_the_token/stargazers)
 [![CI](https://img.shields.io/github/actions/workflow/status/tonylee2016/guardians_of_the_token/ci.yml?branch=main&label=ci)](https://github.com/tonylee2016/guardians_of_the_token/actions/workflows/ci.yml)
 
-![GOT hero image](https://raw.githubusercontent.com/tonylee2016/guardians_of_the_token/main/assets/got-hero-cartoon.jpg)
+![Guardians of the Token — Save tokens. Protect secrets. Control access.](https://raw.githubusercontent.com/tonylee2016/guardians_of_the_token/main/assets/got-hero-cartoon.jpg)
 
-**Guardians of the Token** keeps agentic coding sessions from wasting context
-and leaking secrets. It runs locally in Claude Code, Codex and OpenCode, and steps in
-before one move costs you: reading a huge file, fetching a big page, dumping
-noisy command output, drifting off-topic in a long session, or sending an API
-key to the model.
+**Guardians of the Token** keeps large files and noisy command output from
+filling the context window in Claude Code, Codex and OpenCode. In Claude
+Code, it also redacts secrets and lets you control which sites and files
+the agent can access. Checks run locally.
 
 ![Prompt guard demo](https://raw.githubusercontent.com/tonylee2016/guardians_of_the_token/main/assets/prompt-guard-demo.gif)
 
@@ -70,9 +69,22 @@ placeholders before Claude sees them. A prompt that contains one is blocked.
 
 ![Privacy guard demo: cat .env output reaches Claude with each secret replaced by a GOT_REDACTED placeholder](https://raw.githubusercontent.com/tonylee2016/guardians_of_the_token/main/assets/redaction-demo.gif)
 
+**Firewall for Claude Code.** GOT checks recognized network and file targets
+before a tool runs. Built-in rules block access to sensitive paths such as
+`~/.aws/credentials`. Unknown targets follow Claude Code’s permissions by
+default. Run `guardians firewall mode ask` to review new targets. The hook
+cannot see every operation inside a script. Optional sandbox sync mirrors
+supported rules into Claude Code’s sandbox.
+
+**macOS menu bar.** Run `guardians menubar install` to start the app at login.
+**All Projects** combines estimated savings and privacy counts across tracked
+folders. Open **Projects** for each folder’s token savings and select one to
+filter the menu and dashboard. In **Access Rules**, drag in a file, folder,
+or link to allow or block it.
+
 | Client | What GOT guards |
 | --- | --- |
-| Claude Code | `Read`, `Bash`, `WebFetch`, oversized output, off-topic prompts, resume before compaction, and secrets in prompts, files, and command output |
+| Claude Code | `Read`, `Bash`, `WebFetch`, oversized output, off-topic prompts, resume before compaction, secrets in prompts, files, and command output, and a network/file firewall |
 | Codex CLI | `Bash` commands that dump large files, URLs, or files with secrets; oversized output |
 | OpenCode | `read`, `webfetch`, shell file and URL dumps; oversized tool output |
 | Codex app, Claude app chat | MCP size tools: size a file or URL, then read the head, tail, a search, or a summary |
@@ -83,11 +95,14 @@ More on each guard and how to tune it: [docs/guards.md](https://github.com/tonyl
 
 | Command | What it does |
 | --- | --- |
-| `/got-pause 1h` or `guardians pause 1h` | Pause every guard for a while (`/got-pause off` or `guardians resume` to undo) |
+| `/got-pause 1h` or `guardians pause 1h` | Pause context and privacy guards. The firewall stays active. Resume with `guardians resume` |
 | `/got-unblock <prompt>` | Send one prompt past the prompt guard |
 | `/got-resume` | Pick up from the snapshot saved before compaction |
 | `guardians privacy scan .env src/` | Check files for secrets; exits 1 on findings |
 | `guardians-report` / `guardians-dashboard` | Tokens and dollars saved, as text or a local web page |
+| `guardians firewall status` | Show the firewall mode and rule counts |
+| `guardians firewall web off 15m` | Block recognized internet access for 15 minutes in Claude Code |
+| `guardians-dashboard --all-projects` | Serve a local report covering every tracked folder |
 | `guardians feedback "..."` or `/got-feedback` | Open a pre-filled GitHub issue; nothing is sent until you submit it |
 | `guardians update` | Update from PyPI |
 

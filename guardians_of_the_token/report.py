@@ -4,15 +4,36 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from guardians_of_the_token.events import read_events
+from guardians_of_the_token.events import project_dirs, read_events
 
 
 def report_data(base_dir: str | Path = ".") -> dict[str, Any]:
-    events = read_events(base_dir)
-    asked = [event for event in events if event.get("action") == "asked"]
-    loaded_ids = {event.get("tool_use_id") for event in events if event.get("action") == "loaded"}
-    # A tracked ask with no matching load means the user picked No: those tokens were saved.
-    declined = [event for event in asked if event.get("tool_use_id") and event["tool_use_id"] not in loaded_ids]
+    return summarize([read_events(base_dir)])
+
+
+def project_logs() -> dict[Path, list[dict[str, Any]]]:
+    logs = {}
+    for path in project_dirs():
+        try:
+            logs[path] = read_events(path)
+        except (OSError, UnicodeError):
+            continue
+    return logs
+
+
+def summarize(logs: list[list[dict[str, Any]]]) -> dict[str, Any]:
+    # Tool IDs are local to a project. Match approvals before combining logs.
+    events = []
+    asked = []
+    loaded = 0
+    declined = []
+    for log in logs:
+        events.extend(log)
+        prompts = [e for e in log if e.get("action") == "asked"]
+        asked.extend(prompts)
+        loaded_ids = {e.get("tool_use_id") for e in log if e.get("action") == "loaded"}
+        loaded += sum(1 for e in prompts if e.get("tool_use_id") in loaded_ids)
+        declined.extend(e for e in prompts if e.get("tool_use_id") and e["tool_use_id"] not in loaded_ids)
     saved_events = [
         event for event in events if event.get("action") in {"blocked", "suppressed", "compacted"}
     ] + declined
@@ -34,7 +55,7 @@ def report_data(base_dir: str | Path = ".") -> dict[str, Any]:
         "top_targets": top_targets.most_common(10),
         "prompts": {
             "asked": len(asked),
-            "loaded": sum(1 for event in asked if event.get("tool_use_id") in loaded_ids),
+            "loaded": loaded,
             "declined": len(declined),
         },
         "bash_compacted": sum(

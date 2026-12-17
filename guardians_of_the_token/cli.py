@@ -67,7 +67,7 @@ CLAUDE_HOOKS_JSON = {
         ],
         "PreToolUse": [
             {
-                "matcher": "Bash|Read|WebFetch",
+                "matcher": "Bash|Read|WebFetch|WebSearch|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep",
                 "hooks": [
                     {
                         "type": "command",
@@ -1452,6 +1452,7 @@ def main():
     subcommands.add_parser("feedback", help="Open a pre-filled GitHub issue with your feedback.")
     subcommands.add_parser("privacy", help="Scan files locally for secrets and personal data.")
     subcommands.add_parser("menubar", help="Build, install, or query the macOS menu-bar app.")
+    subcommands.add_parser("firewall", help="Control what agents may connect to and which files they touch.")
     args, remaining = parser.parse_known_args()
 
     if args.command is None:
@@ -1480,6 +1481,11 @@ def main():
 
         sys.argv = ["guardians dashboard", *remaining]
         dashboard_main()
+        return
+    if args.command == "firewall":
+        from guardians_of_the_token.firewall_cli import main as firewall_main
+
+        firewall_main(remaining)
         return
     if args.command == "menubar":
         from guardians_of_the_token.macos_app import main as menubar_main

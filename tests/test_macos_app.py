@@ -48,9 +48,9 @@ def test_package_version_falls_back(monkeypatch):
     assert macos_app.package_version() == "unknown"
 
 
-def test_app_status_defaults_to_home_and_reports_pause(tmp_path):
+def test_app_status_defaults_to_all_projects_and_reports_pause(tmp_path):
     status = macos_app.app_status()
-    assert status["project"] == str(macos_app.Path.home())
+    assert status["project"] is None and status["projects"] == []
     assert status["paused"] is False and status["pause_remaining"] is None
 
     pause.set_pause(3600)
@@ -219,3 +219,46 @@ def test_app_status_includes_privacy(tmp_path):
         json.dumps({"kind": "privacy", "action": "redacted", "findings": {"jwt": 2}}) + "\n"
     )
     assert macos_app.app_status(tmp_path)["privacy"]["kept_private"] == 2
+
+
+def test_all_projects_status_and_selection(tmp_path, monkeypatch):
+    from guardians_of_the_token import events
+
+    home = macos_app.Path.home()
+    monkeypatch.setenv("CODEX_HOME", str(home))
+    a, b, c = (tmp_path / name for name in ("a", "b", "c"))
+    events.log_event({"action": "asked", "tool_use_id": "same", "estimated_tokens": 15}, base_dir=a)
+    events.log_event({"kind": "privacy", "action": "redacted", "findings": {"key": 1}}, base_dir=a)
+    for path, event in [(b, {"action": "loaded", "tool_use_id": "same"}),
+                        (c, {"action": "blocked", "estimated_tokens": 20, "estimated_cost": 0.1})]:
+        (path / ".got").mkdir(parents=True)
+        events.events_path(path).write_text(json.dumps(event))
+    (home / ".claude.json").write_text(json.dumps({"projects": {str(a): {}, str(b): {}}}))
+    (home / "config.toml").write_text(f'[projects."{c}"]\n')
+    status = macos_app.app_status()
+    assert [p["tokens_saved"] for p in status["projects"]] == [15, 0, 20]
+    assert status["tokens_saved"] == 35 and status["saved_operations"] == 2
+    assert status["cost_saved"] == 0.1 and status["privacy"]["kept_private"] == 1
+    assert macos_app.app_status(c)["tokens_saved"] == 20
+    assert macos_app.app_status(c)["privacy"]["kept_private"] == 0
+
+
+def test_project_index_ignores_unreadable_logs_and_stale_paths(tmp_path):
+    from guardians_of_the_token import events
+
+    events.log_event({}, base_dir=tmp_path)
+    index = macos_app.Path.home() / ".got" / "projects"
+    (index / "broken").write_bytes(b"\xff")
+    (index / "invalid").write_text("/bad\x00path")
+    (index / "gone").write_text(str(tmp_path / "gone"))
+    events.events_path(tmp_path).write_bytes(b"\xff")
+    assert macos_app.app_status()["projects"] == []
+
+
+def test_shared_inbox_counted_once(monkeypatch, tmp_path):
+    from guardians_of_the_token import events
+
+    monkeypatch.setenv("GUARDIANS_INBOX", str(tmp_path))
+    for name in ("a", "b"):
+        events.log_event({"action": "blocked", "estimated_tokens": 10}, base_dir=tmp_path / name)
+    assert macos_app.app_status()["tokens_saved"] == 20

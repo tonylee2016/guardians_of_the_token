@@ -71,8 +71,15 @@ guardians-dashboard   # local web dashboard at 127.0.0.1:8766
 On a Mac with the Xcode Command Line Tools (`xcode-select --install`),
 `guardians-install` offers a small menu-bar app: it shows whether the guards
 are on, tokens and dollars saved and private values kept from the model
-for a project you pick, and lets you pause,
-resume, or open the dashboard. It is compiled on your Mac and ad-hoc signed,
+across all tracked projects. Open **Projects** to see each folder’s savings,
+select a single project, or switch back to **All Projects**. The dashboard
+follows your selection. You can also pause and resume the guards.
+
+Guardians keeps a local index of event log locations in `~/.got/projects`.
+It also checks your home folder and Claude Code and Codex project lists for
+existing logs. Use **Projects → Choose Folder…** for an older unlisted folder.
+
+The app is compiled on your Mac and ad-hoc signed,
 so Gatekeeper opens it without a download warning. `--yes` skips it because it
 adds a login item. To manage it directly:
 
