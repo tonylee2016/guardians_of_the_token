@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
+from guardians_of_the_token import _tokenizer
 from guardians_of_the_token.embeddings import _MODELS_DIR
 
 NER_DIR = _MODELS_DIR / "pii-ner"
@@ -82,13 +83,11 @@ def _load():
         )
     try:
         import onnxruntime as ort
-        from tokenizers import Tokenizer
+        import tokenizers  # noqa: F401 -- fail here with install advice, not in _tokenizer.load
     except ImportError as exc:
         raise NerUnavailable("onnxruntime and tokenizers are required for NER.") from exc
 
-    tok = Tokenizer.from_file(str(NER_DIR / "tokenizer.json"))
-    tok.no_padding()
-    tok.enable_truncation(max_length=MAX_TOKENS)
+    tok = _tokenizer.load(NER_DIR / "tokenizer.json", max_length=MAX_TOKENS, pad=False)
     sess = ort.InferenceSession(str(NER_DIR / "model.onnx"), providers=["CPUExecutionProvider"])
     id2label = {int(k): v for k, v in json.loads((NER_DIR / "config.json").read_text())["id2label"].items()}
     _loaded = (sess, tok, id2label, {i.name for i in sess.get_inputs()})
@@ -152,7 +151,7 @@ def detect(text: str) -> list[tuple[str, int, int, float]]:
         best = probs.argmax(axis=-1)
         labels = [id2label.get(int(i), "O") for i in best]
         scores = [float(probs[n, i]) for n, i in enumerate(best)]
-        found.extend(_entities(enc.offsets, labels, scores, base))
+        found.extend(_entities(_tokenizer.offsets(tok, enc, chunk), labels, scores, base))
     return found
 
 

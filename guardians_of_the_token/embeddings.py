@@ -26,6 +26,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional, Sequence
 
+from guardians_of_the_token import _tokenizer
+
 if TYPE_CHECKING:
     import numpy as np
 
@@ -165,17 +167,14 @@ def _load(model_name: str = _DEFAULT_MODEL):
 
     try:
         import onnxruntime as ort
-        from tokenizers import Tokenizer
+        import tokenizers  # noqa: F401 -- fail here with install advice, not in _tokenizer.load
     except ImportError as exc:
         raise EmbeddingUnavailable(
             "onnxruntime and tokenizers are required for the prompt guard. "
             "Install with: pip install onnxruntime tokenizers"
         ) from exc
 
-    tok = Tokenizer.from_file(str(tokenizer_path))
-    pad = next((p for p in ("[PAD]", "<pad>") if tok.token_to_id(p) is not None), None)
-    tok.enable_padding(pad_id=tok.token_to_id(pad) if pad else 0, pad_token=pad or "[PAD]")
-    tok.enable_truncation(max_length=spec.max_seq_len)
+    tok = _tokenizer.load(tokenizer_path, max_length=spec.max_seq_len, pad=True)
 
     sess = ort.InferenceSession(
         str(model_path), providers=["CPUExecutionProvider"]
