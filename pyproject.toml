@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "guardians-of-the-token"
-version = "1.6.2"
+version = "1.6.3"
 description = "Guards LLM agents from accidental large-context file reads, web fetches, and tool output."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -18,7 +18,7 @@ dependencies = [
   "numpy",
   "onnxruntime; python_version < '3.15'",
   "pydantic",
-  "tokenizers",
+  "tokenizers<1",
   "uvicorn",
 ]
 
