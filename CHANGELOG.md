@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- **The prompt guard works again on new installs.** `tokenizers` 1.0 (released Dec 15) removed `Tokenizer.token_to_id`, so every prompt check failed with `embedding-error` and let the prompt through. GOT now requires `tokenizers<1`.
 - **Tests can no longer send telemetry from any branch that carries this code.** `_capture` sends nothing while `PYTEST_CURRENT_TEST` is set, which hook subprocesses inherit too. The earlier fix (#30) relied on the test setup, so test runs on older branches still sent real events.
 - **The install worker's PID is written to the bootstrap lock** (#37), so the lock names the running process, and the parent closes its log handle.
 

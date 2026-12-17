@@ -1,6 +1,6 @@
 {
   "name": "guardians-of-the-token-opencode",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "description": "Guardians of the Token guards for OpenCode: large reads, fetches, and tool output.",
   "type": "module",
   "license": "MIT",
