@@ -1,3 +1,4 @@
+import os
 import json
 
 from guardians_of_the_token import telemetry
@@ -229,25 +230,70 @@ def test_resolve_config_loads_user_config_and_falls_back(monkeypatch):
     assert telemetry._resolve_config(None) == {}
 
 
-def test_first_today_recovers_from_corrupt_state_and_drops_old_days(monkeypatch, tmp_path):
+def test_due_today_recovers_from_corrupt_state_and_mark_drops_old_days(monkeypatch, tmp_path):
     state = tmp_path / "telemetry_state.json"
     monkeypatch.setattr(telemetry, "TELEMETRY_STATE", state)
     state.write_text("{not json")
 
-    assert telemetry._first_today("active:codex") is True
-    assert telemetry._first_today("active:codex") is False
+    assert telemetry._due_today("active:codex") is True
+    assert telemetry._due_today("active:codex") is True  # checking records nothing
+    telemetry._mark_sent_today("active:codex")
+    assert telemetry._due_today("active:codex") is False
 
     state.write_text(json.dumps({"active:old": "2000-01-01"}))
-    assert telemetry._first_today("active:mcp") is True
+    telemetry._mark_sent_today("active:mcp")
     assert "active:old" not in json.loads(state.read_text())
 
 
-def test_first_today_is_false_when_state_cannot_be_written(monkeypatch, tmp_path):
+def test_due_today_is_false_when_state_cannot_be_written(monkeypatch, tmp_path):
     blocker = tmp_path / "file"
     blocker.write_text("")
     monkeypatch.setattr(telemetry, "TELEMETRY_STATE", blocker / "telemetry_state.json")
 
-    assert telemetry._first_today("active:codex") is False
+    assert telemetry._due_today("active:codex") is False
+    telemetry._mark_sent_today("active:codex")  # cannot write: no error
+
+
+def test_due_today_is_false_when_state_file_is_read_only(monkeypatch, tmp_path):
+    state = tmp_path / "telemetry_state.json"
+    state.write_text("{}")
+    state.chmod(0o444)
+    monkeypatch.setattr(telemetry, "TELEMETRY_STATE", state)
+
+    assert telemetry._due_today("active:codex") is (os.geteuid() == 0)
+
+
+def test_capture_active_retries_after_failed_send(monkeypatch, tmp_path, allow_telemetry_send):
+    bodies = _capture_bodies(monkeypatch, tmp_path)
+    real_urlopen = __import__("urllib.request").request.urlopen
+
+    def failing(request, timeout):
+        raise TimeoutError("slow network")
+
+    monkeypatch.setattr("urllib.request.urlopen", failing)
+    telemetry.capture_active("claude_code", config={})
+    assert bodies == []
+    assert not (tmp_path / "telemetry_state.json").exists()
+
+    monkeypatch.setattr("urllib.request.urlopen", real_urlopen)
+    telemetry.capture_active("claude_code", config={})
+    telemetry.capture_active("claude_code", config={})
+    assert [b["event"] for b in bodies] == ["got_active"]
+
+
+def test_capture_returns_false_on_non_2xx(monkeypatch, allow_telemetry_send):
+    class Response:
+        status = 503
+
+        def close(self):
+            pass
+
+    monkeypatch.setenv("GUARDIANS_TELEMETRY", "1")
+    monkeypatch.setenv("GUARDIANS_TELEMETRY_API_KEY", "phc_test")
+    monkeypatch.setenv("GUARDIANS_TELEMETRY_ID", "id")
+    monkeypatch.setattr("urllib.request.urlopen", lambda request, timeout: Response())
+
+    assert telemetry._capture("got_active", {}) is False
 
 
 def test_note_install_tells_new_upgrade_and_reinstall_apart(monkeypatch):
@@ -295,3 +341,20 @@ def test_capture_sends_nothing_under_pytest(monkeypatch):
     telemetry.capture_install()
 
     assert calls == []
+
+
+def test_hook_error_retries_after_failed_send(monkeypatch, tmp_path, allow_telemetry_send):
+    bodies = _capture_bodies(monkeypatch, tmp_path)
+    working = __import__("urllib.request").request.urlopen
+    monkeypatch.setattr(telemetry, "_resolve_config", lambda config: {})
+
+    def failing(request, timeout):
+        raise TimeoutError("slow network")
+
+    monkeypatch.setattr("urllib.request.urlopen", failing)
+    telemetry.capture_hook_error("codex_pre_tool_guard", ValueError("x"))
+    monkeypatch.setattr("urllib.request.urlopen", working)
+    telemetry.capture_hook_error("codex_pre_tool_guard", ValueError("x"))
+    telemetry.capture_hook_error("codex_pre_tool_guard", ValueError("x"))
+
+    assert [b["event"] for b in bodies] == ["got_hook_error"]

@@ -155,7 +155,8 @@ def capture_upgrade(from_version: str, to_version: str, *, trigger: str, config:
 def capture_active(client: str, *, config: Optional[dict[str, Any]] = None) -> None:
     """Send ``got_active`` at most once per UTC day per client (opt-in only)."""
     config = _resolve_config(config)
-    if not _ready(config) or not _first_today(f"active:{client}"):
+    key = f"active:{client}"
+    if not _ready(config) or not _due_today(key):
         return
     guard = lambda name: bool((config.get(name) or {}).get("enabled", True))  # noqa: E731
     properties = {
@@ -167,7 +168,8 @@ def capture_active(client: str, *, config: Optional[dict[str, Any]] = None) -> N
         "project_state_enabled": guard("project_state"),
         "confirm_with_prompt": bool(config.get("confirm_with_prompt", True)),
     }
-    _capture("got_active", properties, config=config)
+    if _capture("got_active", properties, config=config):
+        _mark_sent_today(key)
 
 
 def capture_hook_error(hook: str, error: BaseException, *, config: Optional[dict[str, Any]] = None) -> None:
@@ -176,9 +178,11 @@ def capture_hook_error(hook: str, error: BaseException, *, config: Optional[dict
     try:
         config = _resolve_config(config)
         error_type = type(error).__name__
-        if not _ready(config) or not _first_today(f"error:{hook}:{error_type}"):
+        key = f"error:{hook}:{error_type}"
+        if not _ready(config) or not _due_today(key):
             return
-        _capture("got_hook_error", {**install_properties(), "hook": hook, "error_type": error_type}, config=config)
+        if _capture("got_hook_error", {**install_properties(), "hook": hook, "error_type": error_type}, config=config):
+            _mark_sent_today(key)
     except Exception:
         return
 
@@ -207,23 +211,44 @@ def _ready(config: Optional[dict[str, Any]]) -> bool:
     return telemetry_enabled(config) and bool(telemetry_api_key(config))
 
 
-def _first_today(key: str) -> bool:
-    """True the first time ``key`` is seen on this UTC day; records it."""
-    today = datetime.now(timezone.utc).date().isoformat()
+def _today() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def _read_state() -> dict[str, Any]:
     try:
-        state = json.loads(TELEMETRY_STATE.read_text()) if TELEMETRY_STATE.exists() else {}
+        return json.loads(TELEMETRY_STATE.read_text()) if TELEMETRY_STATE.exists() else {}
     except Exception:
-        state = {}
-    if state.get(key) == today:
+        return {}
+
+
+def _due_today(key: str) -> bool:
+    """True when ``key`` has not been sent yet on this UTC day.
+
+    Read-only: the day is recorded by ``_mark_sent_today`` only after a send
+    succeeds, so a failed or timed-out send is retried on the next run. False
+    when the state cannot be recorded, so hooks that run on every tool call
+    never send on every call."""
+    if _read_state().get(key) == _today():
         return False
-    state = {k: v for k, v in state.items() if v == today}
-    state[key] = today
     try:
         TELEMETRY_STATE.parent.mkdir(parents=True, exist_ok=True)
-        TELEMETRY_STATE.write_text(json.dumps(state, sort_keys=True) + "\n")
     except Exception:
         return False
-    return True
+    return os.access(TELEMETRY_STATE.parent, os.W_OK) and (
+        not TELEMETRY_STATE.exists() or os.access(TELEMETRY_STATE, os.W_OK)
+    )
+
+
+def _mark_sent_today(key: str) -> None:
+    """Record ``key`` as sent today and drop entries from earlier days."""
+    today = _today()
+    state = {k: v for k, v in _read_state().items() if v == today}
+    state[key] = today
+    try:
+        TELEMETRY_STATE.write_text(json.dumps(state, sort_keys=True) + "\n")
+    except Exception:
+        return
 
 
 def _under_test() -> bool:
@@ -233,12 +258,13 @@ def _under_test() -> bool:
     return "PYTEST_CURRENT_TEST" in os.environ
 
 
-def _capture(event: str, properties: dict[str, Any], *, config: Optional[dict[str, Any]] = None) -> None:
+def _capture(event: str, properties: dict[str, Any], *, config: Optional[dict[str, Any]] = None) -> bool:
+    """Send one event. True only when PostHog accepted it."""
     if _under_test() or not telemetry_enabled(config):
-        return
+        return False
     api_key = telemetry_api_key(config)
     if not api_key:
-        return
+        return False
     payload = {
         "api_key": api_key,
         "event": event,
@@ -255,6 +281,10 @@ def _capture(event: str, properties: dict[str, Any], *, config: Optional[dict[st
         method="POST",
     )
     try:
-        urllib.request.urlopen(request, timeout=DEFAULT_TIMEOUT).close()
+        response = urllib.request.urlopen(request, timeout=DEFAULT_TIMEOUT)
+        try:
+            return 200 <= int(getattr(response, "status", 200)) < 300
+        finally:
+            response.close()
     except Exception:
-        return
+        return False
