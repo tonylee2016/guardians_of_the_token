@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`tokenizers` 1.x is supported again.** The prompt guard and the privacy guard's NER model load their tokenizer through a small compatibility layer that works with both 0.x and 1.x, so 1.6.3's `tokenizers<1` pin is gone (the range is now `<2`). On 1.x, which no longer reports token offsets, NER rebuilds each token's character span from the text; it matches what 0.x reports, unknown tokens included.
+
 ## 1.6.3
 
 ### Added
