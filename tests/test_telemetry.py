@@ -1,4 +1,8 @@
 import json
+import os
+import threading
+import time
+from datetime import datetime, timedelta, timezone
 
 from guardians_of_the_token import telemetry
 
@@ -229,25 +233,130 @@ def test_resolve_config_loads_user_config_and_falls_back(monkeypatch):
     assert telemetry._resolve_config(None) == {}
 
 
-def test_first_today_recovers_from_corrupt_state_and_drops_old_days(monkeypatch, tmp_path):
+def _failing_urlopen(calls):
+    def failing(request, timeout):
+        calls.append(request)
+        raise TimeoutError("slow network")
+
+    return failing
+
+
+def _set_now(monkeypatch, now):
+    monkeypatch.setattr(telemetry, "_now", lambda: now)
+
+
+NOON = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
+
+
+def test_claim_recovers_from_bad_state_and_drops_old_entries(monkeypatch, tmp_path):
     state = tmp_path / "telemetry_state.json"
     monkeypatch.setattr(telemetry, "TELEMETRY_STATE", state)
-    state.write_text("{not json")
-
-    assert telemetry._first_today("active:codex") is True
-    assert telemetry._first_today("active:codex") is False
+    for bad in ("{not json", "[]", '{"active:codex": 5}'):
+        state.write_text(bad)
+        assert telemetry._claim_today("active:codex") is True
+        assert telemetry._claim_today("active:codex") is False
 
     state.write_text(json.dumps({"active:old": "2000-01-01"}))
-    assert telemetry._first_today("active:mcp") is True
-    assert "active:old" not in json.loads(state.read_text())
+    telemetry._mark_sent_today("active:mcp")
+    assert list(json.loads(state.read_text())) == ["active:mcp"]
+    assert [p.name for p in tmp_path.iterdir()] == ["telemetry_state.json"]
 
 
-def test_first_today_is_false_when_state_cannot_be_written(monkeypatch, tmp_path):
+def test_claim_is_false_when_state_cannot_be_written(monkeypatch, tmp_path):
     blocker = tmp_path / "file"
     blocker.write_text("")
     monkeypatch.setattr(telemetry, "TELEMETRY_STATE", blocker / "telemetry_state.json")
 
-    assert telemetry._first_today("active:codex") is False
+    assert telemetry._claim_today("active:codex") is False
+    telemetry._mark_sent_today("active:codex")  # cannot write: no error
+
+
+def test_claim_loses_to_a_process_that_claimed_after_the_first_check(monkeypatch, tmp_path):
+    monkeypatch.setattr(telemetry, "TELEMETRY_STATE", tmp_path / "telemetry_state.json")
+
+    assert telemetry._record("active:codex", sent=False) is True
+    assert telemetry._record("active:codex", sent=False) is False
+
+
+def test_busy_lock_skips_the_send_and_stale_lock_is_removed(monkeypatch, tmp_path):
+    monkeypatch.setattr(telemetry, "TELEMETRY_STATE", tmp_path / "telemetry_state.json")
+    monkeypatch.setattr(telemetry, "LOCK_WAIT_SECONDS", 0.03)
+    lock = tmp_path / "telemetry_state.lock"
+    lock.write_text("")
+
+    assert telemetry._claim_today("active:codex") is False
+    assert lock.exists()
+
+    old = time.time() - telemetry.LOCK_STALE_SECONDS - 5
+    os.utime(lock, (old, old))
+    assert telemetry._claim_today("active:codex") is True
+    assert not lock.exists()
+    assert telemetry._lock_is_stale(lock) is False
+
+
+def test_failed_send_waits_before_retrying(monkeypatch, tmp_path, allow_telemetry_send):
+    bodies = _capture_bodies(monkeypatch, tmp_path)
+    working = __import__("urllib.request").request.urlopen
+    attempts = []
+    monkeypatch.setattr("urllib.request.urlopen", _failing_urlopen(attempts))
+    _set_now(monkeypatch, NOON)
+    for _ in range(5):
+        telemetry.capture_active("codex", config={})
+    assert len(attempts) == 1
+
+    monkeypatch.setattr("urllib.request.urlopen", working)
+    _set_now(monkeypatch, NOON + timedelta(minutes=59))
+    telemetry.capture_active("codex", config={})
+    assert bodies == []
+
+    _set_now(monkeypatch, NOON + timedelta(minutes=60))
+    telemetry.capture_active("codex", config={})
+    _set_now(monkeypatch, NOON + timedelta(hours=5))
+    telemetry.capture_active("codex", config={})
+    assert len(bodies) == 1
+
+    _set_now(monkeypatch, NOON + timedelta(days=1))
+    telemetry.capture_active("codex", config={})
+    assert len(bodies) == 2
+
+
+def test_parallel_hooks_send_one_event(monkeypatch, tmp_path, allow_telemetry_send):
+    bodies = _capture_bodies(monkeypatch, tmp_path)
+    working = __import__("urllib.request").request.urlopen
+
+    def slow(request, timeout):
+        time.sleep(0.05)
+        return working(request, timeout)
+
+    monkeypatch.setattr("urllib.request.urlopen", slow)
+    start = threading.Barrier(8)
+
+    def hook():
+        start.wait()
+        telemetry.capture_active("opencode", config={})
+
+    threads = [threading.Thread(target=hook) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert len(bodies) == 1
+
+
+def test_capture_returns_false_on_non_2xx(monkeypatch, allow_telemetry_send):
+    class Response:
+        status = 503
+
+        def close(self):
+            pass
+
+    monkeypatch.setenv("GUARDIANS_TELEMETRY", "1")
+    monkeypatch.setenv("GUARDIANS_TELEMETRY_API_KEY", "phc_test")
+    monkeypatch.setenv("GUARDIANS_TELEMETRY_ID", "id")
+    monkeypatch.setattr("urllib.request.urlopen", lambda request, timeout: Response())
+
+    assert telemetry._capture("got_active", {}) is False
 
 
 def test_note_install_tells_new_upgrade_and_reinstall_apart(monkeypatch):
@@ -295,3 +404,21 @@ def test_capture_sends_nothing_under_pytest(monkeypatch):
     telemetry.capture_install()
 
     assert calls == []
+
+
+def test_hook_error_waits_after_failed_send(monkeypatch, tmp_path, allow_telemetry_send):
+    bodies = _capture_bodies(monkeypatch, tmp_path)
+    working = __import__("urllib.request").request.urlopen
+    monkeypatch.setattr(telemetry, "_resolve_config", lambda config: {})
+    attempts = []
+    monkeypatch.setattr("urllib.request.urlopen", _failing_urlopen(attempts))
+    _set_now(monkeypatch, NOON)
+    for _ in range(3):
+        telemetry.capture_hook_error("codex_pre_tool_guard", ValueError("x"))
+    assert len(attempts) == 1
+
+    monkeypatch.setattr("urllib.request.urlopen", working)
+    _set_now(monkeypatch, NOON + telemetry.RETRY_AFTER)
+    for _ in range(2):
+        telemetry.capture_hook_error("codex_pre_tool_guard", ValueError("x"))
+    assert [b["event"] for b in bodies] == ["got_hook_error"]
