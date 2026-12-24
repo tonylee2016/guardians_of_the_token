@@ -3,11 +3,13 @@ from __future__ import annotations
 import json
 import os
 import platform
+import time
 import urllib  # noqa: F401 -- urllib.request imported lazily in _capture (hooks import this module)
 import uuid
-from datetime import datetime, timezone
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional
 
 from guardians_of_the_token import __version__
 
@@ -18,6 +20,11 @@ TELEMETRY_STATE = Path("~/.guardians/telemetry_state.json").expanduser()
 # telemetry is on, so a later install can tell new, upgrade and reinstall apart.
 INSTALL_STATE = Path("~/.guardians/install_state.json").expanduser()
 DEFAULT_TIMEOUT = 1.0
+# Hooks run on every tool call, so a failed daily event waits this long before
+# the next try instead of costing each call a timeout.
+RETRY_AFTER = timedelta(hours=1)
+LOCK_WAIT_SECONDS = 0.2
+LOCK_STALE_SECONDS = 10
 
 def telemetry_enabled(config: Optional[dict[str, Any]] = None) -> bool:
     env = os.environ.get("GUARDIANS_TELEMETRY")
@@ -156,7 +163,7 @@ def capture_active(client: str, *, config: Optional[dict[str, Any]] = None) -> N
     """Send ``got_active`` at most once per UTC day per client (opt-in only)."""
     config = _resolve_config(config)
     key = f"active:{client}"
-    if not _ready(config) or not _due_today(key):
+    if not _ready(config) or not _claim_today(key):
         return
     guard = lambda name: bool((config.get(name) or {}).get("enabled", True))  # noqa: E731
     properties = {
@@ -179,7 +186,7 @@ def capture_hook_error(hook: str, error: BaseException, *, config: Optional[dict
         config = _resolve_config(config)
         error_type = type(error).__name__
         key = f"error:{hook}:{error_type}"
-        if not _ready(config) or not _due_today(key):
+        if not _ready(config) or not _claim_today(key):
             return
         if _capture("got_hook_error", {**install_properties(), "hook": hook, "error_type": error_type}, config=config):
             _mark_sent_today(key)
@@ -211,44 +218,92 @@ def _ready(config: Optional[dict[str, Any]]) -> bool:
     return telemetry_enabled(config) and bool(telemetry_api_key(config))
 
 
-def _today() -> str:
-    return datetime.now(timezone.utc).date().isoformat()
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def _read_state() -> dict[str, Any]:
+    """Per event key: the UTC date it was sent, or the time of the last attempt."""
     try:
-        return json.loads(TELEMETRY_STATE.read_text()) if TELEMETRY_STATE.exists() else {}
+        state = json.loads(TELEMETRY_STATE.read_text())
     except Exception:
         return {}
+    return state if isinstance(state, dict) else {}
 
 
-def _due_today(key: str) -> bool:
-    """True when ``key`` has not been sent yet on this UTC day.
-
-    Read-only: the day is recorded by ``_mark_sent_today`` only after a send
-    succeeds, so a failed or timed-out send is retried on the next run. False
-    when the state cannot be recorded, so hooks that run on every tool call
-    never send on every call."""
-    if _read_state().get(key) == _today():
-        return False
+def _holds(value: Any, now: datetime) -> bool:
+    """True while a state entry still blocks a send: sent today, or tried recently."""
+    if value == now.date().isoformat():
+        return True
     try:
-        TELEMETRY_STATE.parent.mkdir(parents=True, exist_ok=True)
-    except Exception:
+        return timedelta(0) <= now - datetime.fromisoformat(value) < RETRY_AFTER
+    except (TypeError, ValueError):  # not a time, or an earlier day's date
         return False
-    return os.access(TELEMETRY_STATE.parent, os.W_OK) and (
-        not TELEMETRY_STATE.exists() or os.access(TELEMETRY_STATE, os.W_OK)
-    )
+
+
+def _claim_today(key: str) -> bool:
+    """Claim the right to send ``key`` now. True for one process at a time.
+
+    The attempt is recorded before the send, so parallel hooks don't send it
+    too, and a send that fails or is killed is retried after ``RETRY_AFTER``.
+    False when the state cannot be recorded, so hooks never send on every call."""
+    if _holds(_read_state().get(key), _now()):
+        return False
+    return _record(key, sent=False)
 
 
 def _mark_sent_today(key: str) -> None:
-    """Record ``key`` as sent today and drop entries from earlier days."""
-    today = _today()
-    state = {k: v for k, v in _read_state().items() if v == today}
-    state[key] = today
+    """Record ``key`` as sent, so it is not sent again this UTC day."""
+    _record(key, sent=True)
+
+
+def _record(key: str, *, sent: bool) -> bool:
+    """Write an entry and drop expired ones. False when it was not written, or
+    when another process claimed ``key`` first."""
     try:
-        TELEMETRY_STATE.write_text(json.dumps(state, sort_keys=True) + "\n")
+        TELEMETRY_STATE.parent.mkdir(parents=True, exist_ok=True)
+        with _state_lock():
+            now = _now()
+            state = {k: v for k, v in _read_state().items() if _holds(v, now)}
+            if not sent and key in state:
+                return False
+            state[key] = now.date().isoformat() if sent else now.isoformat()
+            temp = TELEMETRY_STATE.with_suffix(".tmp")
+            temp.write_text(json.dumps(state, sort_keys=True) + "\n")
+            os.replace(temp, TELEMETRY_STATE)
+        return True
     except Exception:
-        return
+        return False
+
+
+@contextmanager
+def _state_lock() -> Iterator[None]:
+    """Hold the state file's lock; raise when it stays busy. It is held only for
+    a read and a write, never during a send, so an old lock is from a killed process."""
+    lock = TELEMETRY_STATE.with_suffix(".lock")
+    deadline = time.monotonic() + LOCK_WAIT_SECONDS
+    while True:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except FileExistsError:
+            if _lock_is_stale(lock):
+                lock.unlink(missing_ok=True)
+            elif time.monotonic() >= deadline:
+                raise
+            else:
+                time.sleep(0.01)
+    try:
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def _lock_is_stale(lock: Path) -> bool:
+    try:
+        return time.time() - lock.stat().st_mtime > LOCK_STALE_SECONDS
+    except FileNotFoundError:  # just released
+        return False
 
 
 def _under_test() -> bool:
